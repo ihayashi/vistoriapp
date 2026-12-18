@@ -24,6 +24,10 @@ App web instalável (PWA) para vistorias de terminais e estações. Funciona **s
 - Os itens mantêm o mesmo ID em todos os aparelhos, então as vistorias feitas em celulares diferentes continuam ligadas ao mesmo item.
 - **Backup completo** (.zip com dados e fotos) e restauração, para trocar de aparelho ou se proteger de perda de dados.
 
+## Logo no cabeçalho
+
+Coloque o arquivo oficial do logo com o nome `logo.png` na mesma pasta do `index.html` (de preferência a versão em branco/negativo, com fundo transparente, para ficar legível sobre o verde). Sem o arquivo, o cabeçalho aparece só com o título.
+
 ## Como publicar (GitHub Pages, grátis)
 
 1. Crie um repositório no GitHub (ex.: `vistoria-campo`) e envie **todos os arquivos desta pasta**, incluindo `lib/`.
@@ -43,4 +47,4 @@ Abra o app uma vez com internet. Depois disso ele funciona offline. Na primeira 
 
 - Os dados ficam **só no aparelho**. Faça **backup** com frequência e não limpe os dados do navegador.
 - No iPhone, o Safari pode apagar dados de sites não usados por várias semanas. Instale o app na Tela de Início e faça backups.
-- Para publicar uma nova versão do app, altere o número em `CACHE='vistoria-v4'` no `sw.js` (ex.: `v5`). Os celulares atualizam na abertura seguinte com internet.
+- Para publicar uma nova versão do app, altere o número em `CACHE='vistoria-v5'` no `sw.js` (ex.: `v6`). Os celulares atualizam na abertura seguinte com internet.
