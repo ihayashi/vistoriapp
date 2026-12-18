@@ -69,6 +69,12 @@ label.chk{display:flex;gap:10px;align-items:center}label.chk input{width:22px;he
 .sheet h3{margin:0 0 6px;color:var(--txt);text-transform:none;font-size:19px;letter-spacing:0}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#1b2526;color:#fff;padding:10px 16px;border-radius:10px;font-size:14.5px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
+.ops{display:grid;gap:6px;margin-bottom:14px}
+.op{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:11px 12px;border:2px solid var(--bd);border-radius:10px;background:#fff;font:500 15px/1.3 system-ui,sans-serif;color:var(--txt);cursor:pointer}
+.op.on{border-color:var(--pri);background:var(--pri2);font-weight:700}
+.dot{width:12px;height:12px;border-radius:50%;flex:0 0 12px;margin-top:3px;background:#c3cccc}.dot.ok{background:var(--ok)}.dot.nao{background:var(--nao)}.dot.na{background:var(--na)}
+.op.on .dot{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--pri)}
+.seg.sm button{min-height:44px;font-size:13.5px}
 .sum{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:15px;margin:10px 0}
 </style>
 </head>
@@ -79,6 +85,7 @@ label.chk{display:flex;gap:10px;align-items:center}label.chk input{width:22px;he
 <div id="modal" class="modal hidden"><div class="sheet" id="mbody"></div></div>
 <div id="toast"></div>
 <input type="file" id="fin" hidden>
+<script src="catalogo.js"></script>
 <script src="lib/xlsx.full.min.js" defer></script>
 <script src="lib/jszip.min.js" defer></script>
 <script>
@@ -95,7 +102,7 @@ const mapById=a=>Object.fromEntries(a.map(o=>[o.id,o]));
 const agora=()=>new Date().toISOString();
 const CONF={'Sim':'Conforme','Não':'Não conforme','N/A':'Não se aplica'};
 const cls=c=>c==='Sim'?'ok':c==='Não'?'nao':c==='N/A'?'na':'';
-const CATS_DEF=['Segurança','Limpeza','Acessibilidade','Infraestrutura','Sinalização e comunicação','Operação','Outros'];
+const CATS_DEF=['Segurança','Limpeza','Acessibilidade','Infraestrutura','Sinalização e comunicação','Operação','Equipe','Outros'];
 const TIPO_CAT={'extintor':'Segurança','hidrante':'Segurança','câmera':'Segurança','camera':'Segurança','iluminação de emergência':'Segurança','saída de emergência':'Segurança','alarme':'Segurança','lixeira':'Limpeza','sanitário':'Limpeza','banheiro':'Limpeza','piso':'Limpeza','piso tátil':'Acessibilidade','rampa':'Acessibilidade','elevador':'Acessibilidade','corrimão':'Acessibilidade','escada rolante':'Infraestrutura','cobertura':'Infraestrutura','banco':'Infraestrutura','iluminação':'Infraestrutura','bebedouro':'Infraestrutura','catraca':'Operação','bilheteria':'Operação','validador':'Operação','painel informativo':'Sinalização e comunicação','placa':'Sinalização e comunicação','mapa':'Sinalização e comunicação','sinalização':'Sinalização e comunicação'};
 
 function toast(t,ms=2200){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),ms)}
@@ -133,12 +140,16 @@ const urls={};
 async function urlFoto(id){if(!id)return null;if(urls[id])return urls[id];const f=await DB.get('fotos',id);if(!f)return null;return urls[id]=URL.createObjectURL(f.blob)}
 async function apagarFoto(id){if(!id)return;if(urls[id]){URL.revokeObjectURL(urls[id]);delete urls[id]}await DB.del('fotos',id)}
 
-async function anterior(itemId,v,vm){
-  const regs=await DB.by('registros','itemId',itemId);
-  const c=regs.filter(r=>r.vistoriaId!==v.id&&r.fotoId&&vm[r.vistoriaId]).filter(r=>{const o=vm[r.vistoriaId];return o.data<v.data||(o.data===v.data&&o.criadaEm<v.criadaEm)});
-  c.sort((a,b)=>{const A=vm[a.vistoriaId],B=vm[b.vistoriaId];return (B.data+B.criadaEm).localeCompare(A.data+A.criadaEm)});
-  return c[0]||null;
+// Foto mais recente do item antes da vistoria v: registros deste aparelho ou foto de referência importada do cadastro
+async function anterior(it,v,vm){
+  const regs=await DB.by('registros','itemId',it.id);
+  const c=regs.filter(r=>r.vistoriaId!==v.id&&r.fotoId&&vm[r.vistoriaId]).filter(r=>{const o=vm[r.vistoriaId];return o.data<v.data||(o.data===v.data&&o.criadaEm<v.criadaEm)})
+    .map(r=>{const o=vm[r.vistoriaId];return {...r,data:o.data,localId:o.localId,vistoriador:o.vistoriador,ord:o.data+'|'+o.criadaEm}});
+  const ref=it.ref;
+  if(ref?.fotoId&&ref.vistoriaId!==v.id&&!vm[ref.vistoriaId]&&ref.data<=v.data)c.push({...ref,localId:it.localId,ponto:it.ponto,tipo:it.tipo,importada:true,ord:ref.data+'|'});
+  c.sort((x,y)=>y.ord.localeCompare(x.ord));return c[0]||null;
 }
+const VFIM={id:'',data:'9999-12-31',criadaEm:'~'};
 async function salvarReg(v,it,patch){
   const id=v.id+'|'+it.id;const r=(await DB.get('registros',id))||{id,vistoriaId:v.id,itemId:it.id,criadoEm:agora()};
   Object.assign(r,patch,{ponto:it.ponto,categoria:it.categoria,tipo:it.tipo,identificacao:it.identificacao||'',atualizadoEm:agora()});
@@ -150,6 +161,21 @@ async function progresso(v){
   const feitos=lista.filter(i=>rm[i.id]?.conformidade).length;
   return {total:lista.length,feitos,nao:regs.filter(r=>r.conformidade==='Não').length,fotos:regs.filter(r=>r.fotoId).length,pct:lista.length?Math.round(feitos/lista.length*100):0,lista,rm};
 }
+
+function confDe(sit,cat){const os=cat.ops.filter(o=>sit.includes(o.t));if(!os.length)return null;if(os.some(o=>o.c==='Não'))return 'Não';if(os.every(o=>o.c==='N/A'))return 'N/A';return 'Sim'}
+const sitTxt=r=>{if(!r)return '';const p=[...(r.situacao||[])],d=(r.descricao||'').trim();if(d)p.push(r.outros?'Outros: '+d:d);return p.join('; ')};
+async function garantirCats(){const l=await cfg('categorias',CATS_DEF);let mud=false;for(const c of CATS_DEF)if(!l.includes(c)){l.splice(l.length-1,0,c);mud=true}if(mud)await setCfg('categorias',l)}
+async function carregarFicha(localId,nome,fixo){const f=FICHAS[nome];if(!f)return 0;const lst=await itensDoLocal(localId,true);let o=lst.length?lst[lst.length-1].ordem:0,n=0;const ps=[];
+  for(const [ponto,tipos] of f)for(const t of tipos){const c=CATALOGO_MAP[normTipo(t)];n++;ps.push(DB.put('itens',{id:fixo?`${localId}-${String(n).padStart(3,'0')}`:uid(),localId,ponto,tipo:t,categoria:c?.cat||'Outros',identificacao:'',ordem:++o,ativo:true,criadoEm:agora()}))}
+  await Promise.all(ps);await garantirCats();const l=await DB.get('locais',localId);if(l){l.ficha=nome;await DB.put('locais',l)}return n}
+// Cadastra os pontos de vistoria do contrato com IDs fixos (iguais em todos os celulares)
+async function semearLocais(){if(await cfg('seed-locais-v1',false))return;const ex=await DB.all('locais'),nomes=new Set(ex.map(l=>normTipo(l.nome)));
+  for(const [i,nome] of LOCAIS_SUGERIDOS.entries()){const id='loc-'+String(i+1).padStart(2,'0');if(nomes.has(normTipo(nome))||await DB.get('locais',id))continue;
+    await DB.put('locais',{id,nome,ordem:i+1});await carregarFicha(id,fichaSugerida(nome),true);const l=await DB.get('locais',id);l.ordem=i+1;await DB.put('locais',l)}
+  await setCfg('seed-locais-v1',true)}
+const ordLocais=a=>a.sort((x,y)=>(x.ordem||999)-(y.ordem||999)||x.nome.localeCompare(y.nome));
+const rotulo=l=>l.ordem?`${l.ordem}. ${l.nome}`:l.nome;
+function fichaBtns(){return Object.keys(FICHAS).map(k=>`<button class="btn sec" data-ficha="${k}">Ficha padrão: ${k}</button>`).join('')}
 
 /* ---------- GPS e foto ---------- */
 function getPos(){return new Promise(res=>{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy}),()=>res(null),{enableHighAccuracy:true,timeout:15000,maximumAge:30000})})}
@@ -179,17 +205,16 @@ async function home(){
     <div class="muted small">${p.feitos}/${p.total} itens avaliados · ${p.nao} não conforme(s) · ${p.fotos} foto(s)</div>
     <div class="actions"><button class="btn sm" data-a="abrir">${ok?'Abrir':'Continuar'}</button><button class="btn sm sec" data-a="exp">Exportar Excel</button><button class="btn sm ghost" data-a="mais" aria-label="Mais opções">⋯</button></div></div>`}
   app.innerHTML=`<button class="btn big" id="nova">＋ Nova vistoria</button>
-  ${vists.length?`<h3>Vistorias</h3>${cards}`:`<div class="empty">Nenhuma vistoria ainda.<br>Comece uma nova vistoria. Na primeira visita a um local, você cadastra os itens durante o percurso.<br><br><button class="btn sec sm" id="exemplo">Carregar dados de exemplo</button></div>`}
+  ${vists.length?`<h3>Vistorias</h3>${cards}`:`<div class="empty">Nenhuma vistoria ainda.<br>Os 23 pontos de vistoria já estão cadastrados com os itens das fichas SEINFRA. Toque em "Nova vistoria" para começar.</div>`}
   <h3>Ferramentas</h3><div class="tools">
   <button class="btn sec" id="tCad">Cadastro de locais e itens</button>
   <button class="btn sec" id="tAll" ${vists.length?'':'disabled'}>Exportar todas as vistorias</button>
-  <button class="btn sec" id="tExpCad">Exportar cadastro (Excel)</button>
-  <button class="btn sec" id="tImpCad">Importar cadastro (Excel)</button>
+  <button class="btn sec" id="tExpCad">Exportar cadastro com fotos (.zip)</button>
+  <button class="btn sec" id="tImpCad">Importar cadastro (.zip ou Excel)</button>
   <button class="btn sec" id="tBkp">Backup completo com fotos</button>
   <button class="btn sec" id="tRest">Restaurar backup</button></div>
   <p class="muted small pad" id="quota"></p>`;
   $('#nova').onclick=novaVistoria;
-  if($('#exemplo'))$('#exemplo').onclick=async()=>{await carregarExemplo();home()};
   $$('[data-id]').forEach(c=>c.onclick=async e=>{const a=e.target.dataset.a;if(!a)return;const id=c.dataset.id;
     if(a==='abrir'){const p=await progresso(await DB.get('vistorias',id));const ativos=p.lista.filter(i=>i.ativo!==false);const k=ativos.findIndex(i=>!p.rm[i.id]?.conformidade);itemView(id,k<0?0:k)}
     if(a==='exp')exportar([id]);
@@ -215,17 +240,19 @@ async function menuVistoria(id){
 }
 
 async function novaVistoria(){
-  const locais=(await DB.all('locais')).sort((a,b)=>a.nome.localeCompare(b.nome));const ult=await cfg('vistoriador','');
+  const locais=ordLocais(await DB.all('locais'));const ult=await cfg('vistoriador','');
   const m=openModal(`<h3>Nova vistoria</h3>
-   <label>Local de vistoria *<select id="nL">${locais.map(l=>`<option value="${l.id}">${esc(l.nome)}</option>`).join('')}<option value="__novo">＋ Novo local…</option></select></label>
-   <label id="nNw" style="display:none">Nome do novo local *<input id="nNome" placeholder="Ex.: Terminal Pinheiros"></label>
+   <label>Local de vistoria *<select id="nL">${locais.map(l=>`<option value="${l.id}">${esc(rotulo(l))}</option>`).join('')}<option value="__novo">＋ Novo local…</option></select></label>
+   <div id="nNw" style="display:none"><label>Nome do novo local *<input id="nNome" list="dlL" placeholder="Ex.: Terminal Morro Alto"></label><datalist id="dlL">${LOCAIS_SUGERIDOS.filter(n=>!locais.some(l=>l.nome===n)).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+   <label>Itens do local<select id="nF"><option value="">Cadastrar durante o percurso</option>${Object.keys(FICHAS).map(k=>`<option value="${k}">Ficha padrão: ${k}</option>`).join('')}</select></label></div>
    <label>Data *<input type="date" id="nD" value="${hoje()}"></label>
    <label>ID do vistoriador *<input id="nV" value="${esc(ult)}" placeholder="Nome ou matrícula"></label>
    <div class="actions"><button class="btn ghost" id="nC">Cancelar</button><button class="btn" id="nS">Iniciar vistoria</button></div>`);
   const sel=$('#nL',m),tog=()=>{$('#nNw',m).style.display=sel.value==='__novo'?'block':'none'};sel.onchange=tog;tog();
+  $('#nNome',m).oninput=e=>{const f=fichaSugerida(e.target.value);if(f)$('#nF',m).value=f};
   $('#nC',m).onclick=closeModal;
   $('#nS',m).onclick=async()=>{let lid=sel.value;const vis=$('#nV',m).value.trim(),d=$('#nD',m).value;
-    if(lid==='__novo'){const nome=$('#nNome',m).value.trim();if(!nome)return toast('Informe o nome do local');lid=uid();await DB.put('locais',{id:lid,nome})}
+    if(lid==='__novo'){const nome=$('#nNome',m).value.trim();if(!nome)return toast('Informe o nome do local');lid=uid();await DB.put('locais',{id:lid,nome});const fi=$('#nF',m).value;if(fi)await carregarFicha(lid,fi)}
     if(!vis)return toast('Informe o ID do vistoriador');if(!d)return toast('Informe a data');
     await setCfg('vistoriador',vis);const v={id:uid(),localId:lid,data:d,vistoriador:vis,status:'andamento',criadaEm:agora()};await DB.put('vistorias',v);closeModal();itemView(v.id,0)};
 }
@@ -236,29 +263,43 @@ async function itemView(vid,idx){
   const loc=await DB.get('locais',v.localId);const itens=await itensDoLocal(v.localId);
   S={view:'item',vid,idx};salvarEstado();
   setTop(loc.nome,`${fmtData(v.data)} · ${v.vistoriador}`,()=>home());
-  if(!itens.length){app.innerHTML=`<div class="empty"><b>Este local ainda não tem itens cadastrados.</b><br>Cadastre os itens na ordem do seu percurso. Cada item fica ligado a um ponto de referência (ex.: Catraca, Plataforma A).<br><br><button class="btn" id="add1">＋ Adicionar primeiro item</button></div>`;
-    bottom('');$('#add1').onclick=()=>editarItem(null,{localId:v.localId,onSave:()=>itemView(vid,0)});return}
+  if(!itens.length){app.innerHTML=`<div class="empty"><b>Este local ainda não tem itens cadastrados.</b><br>Cadastre os itens na ordem do seu percurso. Cada item fica ligado a um ponto de referência (ex.: Catraca, Plataforma A).<br><br><div class="actions col">${fichaBtns()}<button class="btn" id="add1">＋ Adicionar primeiro item</button></div></div>`;
+    bottom('');$('#add1').onclick=()=>editarItem(null,{localId:v.localId,onSave:()=>itemView(vid,0)});
+    $$('[data-ficha]').forEach(b=>b.onclick=async()=>{const n=await carregarFicha(v.localId,b.dataset.ficha);toast(`${n} itens carregados`);itemView(vid,0)});return}
   idx=Math.max(0,Math.min(idx,itens.length-1));S.idx=idx;salvarEstado();
-  const it=itens[idx],r=await DB.get('registros',v.id+'|'+it.id),vm=mapById(await DB.all('vistorias')),prev=await anterior(it.id,v,vm);
+  const it=itens[idx],r=await DB.get('registros',v.id+'|'+it.id),vm=mapById(await DB.all('vistorias')),prev=await anterior(it,v,vm);
   const regsV=await DB.by('registros','vistoriaId',v.id),ids=new Set(itens.map(i=>i.id)),feitos=regsV.filter(x=>x.conformidade&&ids.has(x.itemId)).length;
+  const cat=CATALOGO_MAP[normTipo(it.tipo)],sit=r?.situacao||[];
+  const segBtns=['Sim','Não','N/A'].map(c=>`<button data-c="${c}" class="c-${cls(c)} ${r?.conformidade===c?'on':''}">${CONF[c]}</button>`).join('');
   const fUrl=await urlFoto(r?.fotoId),pUrl=prev?await urlFoto(prev.fotoId):null;
   app.innerHTML=`${v.status==='concluida'?`<div class="banner">Vistoria concluída. Alterações ainda são salvas.</div>`:''}
   <div class="prog"><div class="bar"><i style="width:${Math.round(feitos/itens.length*100)}%"></i></div><div class="row small"><span>Item <b>${idx+1}</b> de ${itens.length} · ${feitos} avaliado(s)</span><button class="link" id="lista">Ver lista ☰</button></div></div>
   <div class="card"><span class="pill">📍 ${esc(it.ponto)}</span><div class="itemtitle">${esc(it.tipo)}${it.identificacao?` <span class="muted" style="font-weight:500;font-size:17px">· ${esc(it.identificacao)}</span>`:''}</div>
    <div class="row"><span class="cat">Categoria: ${esc(it.categoria)}</span><button class="link" id="edit">Editar item</button></div></div>
-  ${prev?`<details class="card prev" ${r?.fotoId?'':'open'}><summary>Vistoria anterior · ${fmtData(vm[prev.vistoriaId].data)} · <span class="c-${cls(prev.conformidade)}">${CONF[prev.conformidade]||'sem avaliação'}</span></summary>${pUrl?`<img src="${pUrl}" class="foto" alt="Foto da vistoria anterior">`:''}${prev.descricao?`<p class="small">${esc(prev.descricao)}</p>`:''}</details>`:`<p class="muted small pad">Sem foto anterior deste item.</p>`}
+  ${prev?`<details class="card prev" ${r?.fotoId?'':'open'}><summary>${prev.importada?'Referência importada':'Vistoria anterior'} · ${fmtData(prev.data)}${prev.vistoriador?' · '+esc(prev.vistoriador):''} · <span class="c-${cls(prev.conformidade)}">${CONF[prev.conformidade]||'sem avaliação'}</span></summary>${pUrl?`<img src="${pUrl}" class="foto" alt="Foto da vistoria anterior">`:''}${sitTxt(prev)?`<p class="small"><b>Situação:</b> ${esc(sitTxt(prev))}</p>`:''}</details>`:`<p class="muted small pad">Sem foto anterior deste item.</p>`}
   <div class="card"><div class="lbl">Foto atual *</div>
    ${fUrl?`<img src="${fUrl}" class="foto" alt="Foto atual">`:`<button class="fotoph" id="cam"><span>📷</span><br>Tirar foto</button>`}
    <div class="row small"><span id="gps" class="muted">${gpsTxt(r)}</span><span style="white-space:nowrap">${fUrl?'<button class="link" id="cam2">Refazer</button> · ':''}<button class="link" id="gal">Galeria</button></span></div></div>
-  <div class="card"><div class="lbl">Conformidade *</div>
-   <div class="seg">${['Sim','Não','N/A'].map(c=>`<button data-c="${c}" class="c-${cls(c)} ${r?.conformidade===c?'on':''}">${CONF[c]}</button>`).join('')}</div>
+  <div class="card">${cat?`<div class="lbl">Situação encontrada *${cat.multi?' <span class="muted small" style="font-weight:400">(marque todas que se aplicam)</span>':''}</div>
+   <div class="ops">${cat.ops.map((o,k)=>`<button class="op ${sit.includes(o.t)?'on':''}" data-k="${k}"><i class="dot ${cls(o.c)}"></i><span>${esc(o.t)}</span></button>`).join('')}<button class="op ${r?.outros?'on':''}" data-k="outro"><i class="dot"></i><span>Outros (descrever)</span></button></div>
+   ${r?.outros?`<textarea id="desc" rows="3" style="margin:-6px 0 14px" placeholder="Descreva a situação encontrada">${esc(r?.descricao||'')}</textarea>`:''}
+   <div class="lbl">Conformidade <span class="muted small" style="font-weight:400">${r?.outros&&!r?.conformidade?'· escolha a conformidade':r?.confManual?'· ajustada manualmente':'· definida pela situação, toque para ajustar'}</span></div>
+   <div class="seg sm">${segBtns}</div></div>`
+   :`<div class="lbl">Conformidade *</div><div class="seg">${segBtns}</div>
    <div class="lbl">Descrição${r?.conformidade==='Não'?' *':''}</div>
-   <textarea id="desc" rows="3" placeholder="${r?.conformidade==='Não'?'Descreva a inconformidade':'Observações (opcional)'}">${esc(r?.descricao||'')}</textarea></div>`;
+   <textarea id="desc" rows="3" placeholder="${r?.conformidade==='Não'?'Descreva a inconformidade':'Observações (opcional)'}">${esc(r?.descricao||'')}</textarea></div>`}`;
   const ult=idx===itens.length-1;
   bottom(`<button class="btn ghost n" id="bP" ${idx===0?'disabled':''} aria-label="Anterior">◀</button><button class="btn sec" id="bA">＋ Item aqui</button><button class="btn" id="bN">${ult?'Concluir ✓':'Próximo ▶'}</button>`);
   const salvarDesc=async()=>{clearTimeout(descTimer);const t=$('#desc');if(!t)return;const cur=await DB.get('registros',v.id+'|'+it.id);if((cur?.descricao||'')!==t.value)await salvarReg(v,it,{descricao:t.value})};
-  $('#desc').oninput=()=>{clearTimeout(descTimer);descTimer=setTimeout(salvarDesc,400)};
-  $$('.seg button').forEach(b=>b.onclick=async()=>{await salvarDesc();const c=b.dataset.c;const cur=await DB.get('registros',v.id+'|'+it.id);await salvarReg(v,it,{conformidade:cur?.conformidade===c?null:c});itemView(vid,idx)});
+  if($('#desc'))$('#desc').oninput=()=>{clearTimeout(descTimer);descTimer=setTimeout(salvarDesc,400)};
+  $$('.seg button').forEach(b=>b.onclick=async()=>{await salvarDesc();const c=b.dataset.c;const cur=await DB.get('registros',v.id+'|'+it.id);await salvarReg(v,it,{conformidade:cur?.conformidade===c?null:c,confManual:!!cat});itemView(vid,idx)});
+  $$('.op').forEach(b=>b.onclick=async()=>{await salvarDesc();const cur=await DB.get('registros',v.id+'|'+it.id);let s=cur?.situacao||[];
+    if(b.dataset.k==='outro'){const on=!cur?.outros;if(on&&!cat.multi)s=[];if(on&&cat.multi)s=s.filter(x=>cat.ops.find(q=>q.t===x)?.c!=='N/A');
+      await salvarReg(v,it,{outros:on,situacao:s,conformidade:s.length?confDe(s,cat):null,confManual:false});const y=window.scrollY;await itemView(vid,idx);window.scrollTo(0,y);if(on)$('#desc')?.focus();return}
+    const o=cat.ops[+b.dataset.k];let outros=!!cur?.outros;if(!cat.multi||o.c==='N/A')outros=false;
+    if(cat.multi){if(s.includes(o.t))s=s.filter(x=>x!==o.t);else if(o.c==='N/A')s=[o.t];else s=[...s.filter(x=>cat.ops.find(q=>q.t===x)?.c!=='N/A'),o.t]}else s=s.includes(o.t)&&s.length===1?[]:[o.t];
+    s=cat.ops.filter(q=>s.includes(q.t)).map(q=>q.t);await salvarReg(v,it,{situacao:s,outros,conformidade:confDe(s,cat),confManual:false});
+    const y=window.scrollY;await itemView(vid,idx);window.scrollTo(0,y)});
   const foto=async gal=>{const posP=getPos();const f=await pickFile('image/*',!gal);if(!f)return;$('#gps').textContent='Processando foto e posição…';
     const pos=await posP,now=new Date();
     const linhas=[`${loc.nome} · ${it.ponto} · ${it.tipo}${it.identificacao?' ('+it.identificacao+')':''}`,`${now.toLocaleDateString('pt-BR')} ${now.toLocaleTimeString('pt-BR')} · ${v.vistoriador}${pos?` · ${pos.lat.toFixed(6)}, ${pos.lon.toFixed(6)} ±${Math.round(pos.acc)} m`:''}`];
@@ -273,7 +314,8 @@ async function itemView(vid,idx){
   $('#bA').onclick=async()=>{await salvarDesc();editarItem(null,{localId:v.localId,depoisDe:it,pontoSugerido:it.ponto,onSave:async n=>{const l=await itensDoLocal(v.localId);itemView(vid,l.findIndex(x=>x.id===n.id))}})};
   $('#bN').onclick=async()=>{await salvarDesc();const cur=await DB.get('registros',v.id+'|'+it.id);
     if(!cur?.conformidade||!cur?.fotoId)toast(!cur?.conformidade&&!cur?.fotoId?'Item ficou sem foto e sem conformidade':!cur?.fotoId?'Item ficou sem foto':'Item ficou sem conformidade');
-    else if(cur.conformidade==='Não'&&!cur.descricao?.trim())toast('Não conformidade sem descrição');
+    else if(cur.outros&&!cur.descricao?.trim())toast('Descreva a situação em "Outros"');
+    else if(cur.conformidade==='Não'&&!cur.descricao?.trim()&&!cur.situacao?.length)toast('Não conformidade sem descrição');
     if(ult)concluir(vid);else itemView(vid,idx+1)};
   window.scrollTo(0,0);
 }
@@ -303,8 +345,8 @@ async function listaView(vid){
 
 async function concluir(vid){
   const v=await DB.get('vistorias',vid),p=await progresso(v);const ativos=p.lista.filter(i=>i.ativo!==false);
-  const pend=ativos.filter(i=>!p.rm[i.id]?.conformidade).length,semFoto=ativos.filter(i=>!p.rm[i.id]?.fotoId).length,naoDesc=Object.values(p.rm).filter(r=>r.conformidade==='Não'&&!r.descricao?.trim()).length;
-  const m=openModal(`<h3>Concluir vistoria</h3><div class="sum"><span>Itens avaliados</span><b>${p.feitos} de ${p.total}</b><span>Não conformes</span><b>${p.nao}</b><span>Itens sem avaliação</span><b style="color:${pend?'var(--nao)':'inherit'}">${pend}</b><span>Itens sem foto</span><b style="color:${semFoto?'var(--nao)':'inherit'}">${semFoto}</b><span>Não conformes sem descrição</span><b style="color:${naoDesc?'var(--nao)':'inherit'}">${naoDesc}</b></div>
+  const pend=ativos.filter(i=>!p.rm[i.id]?.conformidade).length,semFoto=ativos.filter(i=>!p.rm[i.id]?.fotoId).length,naoDesc=Object.values(p.rm).filter(r=>(r.outros&&!r.descricao?.trim())||(r.conformidade==='Não'&&!r.descricao?.trim()&&!r.situacao?.length)).length;
+  const m=openModal(`<h3>Concluir vistoria</h3><div class="sum"><span>Itens avaliados</span><b>${p.feitos} de ${p.total}</b><span>Não conformes</span><b>${p.nao}</b><span>Itens sem avaliação</span><b style="color:${pend?'var(--nao)':'inherit'}">${pend}</b><span>Itens sem foto</span><b style="color:${semFoto?'var(--nao)':'inherit'}">${semFoto}</b><span>Itens sem descrição (Outros ou não conformes)</span><b style="color:${naoDesc?'var(--nao)':'inherit'}">${naoDesc}</b></div>
    <div class="actions col"><button class="btn" id="cS">${pend||semFoto||naoDesc?'Concluir mesmo assim':'Concluir'}</button><button class="btn ghost" id="cV">Voltar à vistoria</button></div>`);
   $('#cV',m).onclick=()=>{closeModal();listaView(vid)};
   $('#cS',m).onclick=async()=>{v.status='concluida';v.concluidaEm=agora();await DB.put('vistorias',v);
@@ -314,19 +356,22 @@ async function concluir(vid){
 
 async function editarItem(item,ctx={}){
   const localId=item?item.localId:ctx.localId,todos=await itensDoLocal(localId,true),all=await DB.all('itens');
-  const pontos=[...new Set(todos.map(i=>i.ponto).filter(Boolean))],tipos=[...new Set(all.map(i=>i.tipo).filter(Boolean))];
+  const pontos=[...new Set(todos.map(i=>i.ponto).filter(Boolean))],tipos=[...new Set([...CATALOGO.map(c=>c.tipo),...all.map(i=>i.tipo).filter(Boolean)])];
   let cats=await cfg('categorias',CATS_DEF);if(item?.categoria&&!cats.includes(item.categoria))cats=[...cats,item.categoria];
   const aprend={};all.forEach(i=>{if(i.tipo)aprend[i.tipo.toLowerCase().trim()]=i.categoria});
   const m=openModal(`<h3>${item?'Editar item':'Novo item'}</h3>
    <label>Ponto de referência / posição *<input id="fP" list="dlP" value="${esc(item?.ponto||ctx.pontoSugerido||'')}" placeholder="Ex.: Catraca, Plataforma A"></label><datalist id="dlP">${pontos.map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
    <label>Tipo do item *<input id="fT" list="dlT" value="${esc(item?.tipo||'')}" placeholder="Ex.: Extintor"></label><datalist id="dlT">${tipos.map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
    <label>Categoria *<select id="fC"><option value="">Selecione…</option>${cats.map(c=>`<option ${item?.categoria===c?'selected':''}>${esc(c)}</option>`).join('')}<option value="__nova">＋ Nova categoria…</option></select></label>
+   <p class="small muted" id="fH"></p>
    <label>Identificação (opcional)<input id="fI" value="${esc(item?.identificacao||'')}" placeholder="Ex.: Extintor 02, lado norte"></label>
    ${item?`<label class="chk"><input type="checkbox" id="fA" ${item.ativo!==false?'checked':''}> Item ativo (aparece nas vistorias)</label>`:''}
    <div class="actions"><button class="btn ghost" id="fX">Cancelar</button><button class="btn" id="fS">Salvar</button></div>`);
   const sc=$('#fC',m);let manual=!!item;sc.onchange=async()=>{manual=true;if(sc.value==='__nova'){const n=(prompt('Nome da nova categoria:')||'').trim();if(!n){sc.value='';return}
     const lst=await cfg('categorias',CATS_DEF);if(!lst.includes(n)){lst.push(n);await setCfg('categorias',lst)}const o=document.createElement('option');o.textContent=n;sc.insertBefore(o,sc.lastElementChild);sc.value=n}};
-  $('#fT',m).oninput=e=>{if(manual)return;const t=e.target.value.toLowerCase().trim();const c=aprend[t]||TIPO_CAT[t];if(c){if(![...sc.options].some(o=>o.value===c)){const o=document.createElement('option');o.textContent=c;sc.insertBefore(o,sc.lastElementChild)}sc.value=c}};
+  const hint=()=>{const c=CATALOGO_MAP[normTipo($('#fT',m).value)];$('#fH',m).textContent=c?`✓ Tipo da ficha padrão: ${c.ops.length} situações prontas para escolher.`:'Tipo livre: a avaliação será Conforme / Não conforme / N/A com comentário.'};hint();
+  $('#fT',m).addEventListener('input',hint);
+  $('#fT',m).oninput=e=>{if(manual)return;const t=e.target.value.toLowerCase().trim();const c=CATALOGO_MAP[normTipo(t)]?.cat||aprend[t]||TIPO_CAT[t];if(c){if(![...sc.options].some(o=>o.value===c)){const o=document.createElement('option');o.textContent=c;sc.insertBefore(o,sc.lastElementChild)}sc.value=c}};
   $('#fX',m).onclick=closeModal;
   $('#fS',m).onclick=async()=>{const ponto=$('#fP',m).value.trim(),tipo=$('#fT',m).value.trim(),categoria=sc.value;
     if(!ponto)return toast('Informe o ponto de referência');if(!tipo)return toast('Informe o tipo do item');if(!categoria||categoria==='__nova')return toast('Escolha a categoria');
@@ -337,23 +382,25 @@ async function editarItem(item,ctx={}){
 }
 
 async function cadastroView(localId){
-  const locais=(await DB.all('locais')).sort((a,b)=>a.nome.localeCompare(b.nome));
+  const locais=ordLocais(await DB.all('locais'));
   S={view:'cadastro'};salvarEstado();setTop('Cadastro de itens','Locais, pontos de referência e itens',()=>home());bottom('');
   if(!locais.length){app.innerHTML=`<div class="empty">Nenhum local cadastrado.<br><br><button class="btn" id="nl">＋ Novo local</button></div>`;$('#nl').onclick=novoLocal;return}
   localId=localId||locais[0].id;const itens=await itensDoLocal(localId,true);
-  app.innerHTML=`<label>Local<select id="cL">${locais.map(l=>`<option value="${l.id}" ${l.id===localId?'selected':''}>${esc(l.nome)}</option>`).join('')}</select></label>
+  app.innerHTML=`<label>Local<select id="cL">${locais.map(l=>`<option value="${l.id}" ${l.id===localId?'selected':''}>${esc(rotulo(l))}</option>`).join('')}</select></label>
    <div class="actions"><button class="btn sec sm" id="cA">＋ Novo item</button><button class="btn sec sm" id="cN">＋ Novo local</button><button class="btn ghost sm" id="cR">Renomear local</button></div>
+   <details class="card"><summary class="small" style="font-weight:600">Adicionar itens de uma ficha padrão</summary><div class="actions col">${fichaBtns()}</div></details>
    ${itens.length?rowsHtml(itens,null,'cad'):'<p class="muted small pad">Sem itens. Eles também podem ser criados durante a vistoria.</p>'}`;
   $('#cL').onchange=e=>cadastroView(e.target.value);
   $('#cA').onclick=()=>editarItem(null,{localId,depoisDe:itens[itens.length-1]||null,pontoSugerido:itens[itens.length-1]?.ponto,onSave:()=>cadastroView(localId)});
   $('#cN').onclick=novoLocal;
+  $$('[data-ficha]').forEach(b=>b.onclick=async()=>{if(itens.length&&!await confirmar('Adicionar ficha padrão?',`Os itens da ficha ${b.dataset.ficha} serão adicionados ao fim da lista atual (${itens.length} itens).`,'Adicionar'))return;const n=await carregarFicha(localId,b.dataset.ficha);toast(`${n} itens adicionados`);cadastroView(localId)});
   $('#cR').onclick=async()=>{const l=await DB.get('locais',localId);const n=(prompt('Novo nome do local:',l.nome)||'').trim();if(n){l.nome=n;await DB.put('locais',l);cadastroView(localId)}};
   $$('.li').forEach(el=>el.onclick=async e=>{const i=+el.dataset.i,mv=e.target.dataset.mv;if(mv){e.stopPropagation();await mover(itens,i,+mv);return cadastroView(localId)}editarItem(itens[i],{onSave:()=>cadastroView(localId)})});
 }
 async function novoLocal(){const n=(prompt('Nome do novo local:')||'').trim();if(!n)return;const id=uid();await DB.put('locais',{id,nome:n});cadastroView(id)}
 
 /* ---------- exportação ---------- */
-const COLS=['Local de vistoria','Data','Categoria','Tipo do item','Identificação','Conformidade','Descrição','Foto','ID vistoriador','Posição (ponto de referência)','Latitude','Longitude','Precisão GPS (m)','Hora da foto','Foto anterior','Data da vistoria anterior','Conformidade anterior','Descrição anterior','ID item','ID vistoria'];
+const COLS=['Local de vistoria','Data','Categoria','Tipo do item','Identificação','Conformidade','Situação encontrada','Foto','ID vistoriador','Posição (ponto de referência)','Latitude','Longitude','Precisão GPS (m)','Hora da foto','Foto anterior','Data da vistoria anterior','Conformidade anterior','Situação anterior','ID item','ID vistoria'];
 const serial=iso=>{const [y,m,d]=iso.split('-').map(Number);return (Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5};
 function libs(){if(!window.XLSX||!window.JSZip){toast('Bibliotecas ainda carregando, tente de novo');return false}return true}
 function folha(rows,cols,larg){
@@ -370,20 +417,20 @@ async function exportar(vids){
   const zip=new JSZip(),pasta=zip.folder('fotos');const L=mapById(await DB.all('locais')),I=mapById(await DB.all('itens')),VM=mapById(await DB.all('vistorias'));
   const vists=vids.map(id=>VM[id]).filter(Boolean).sort((a,b)=>(a.data+a.criadaEm).localeCompare(b.data+b.criadaEm));
   const nomes={},rows=[],resumo=[];
-  const nomeFoto=async reg=>{if(!reg?.fotoId)return '';if(nomes[reg.fotoId])return nomes[reg.fotoId];const v=VM[reg.vistoriaId];
-    const n=`${v.data}_${slug(L[v.localId]?.nome)}_${slug(reg.ponto)}_${slug(reg.tipo)}_${reg.fotoId.slice(-5)}.jpg`;const f=await DB.get('fotos',reg.fotoId);if(f)pasta.file(n,f.blob);return nomes[reg.fotoId]=n};
+  const nomeFoto=async reg=>{if(!reg?.fotoId)return '';if(nomes[reg.fotoId])return nomes[reg.fotoId];
+    const n=`${reg.data}_${slug(L[reg.localId]?.nome)}_${slug(reg.ponto)}_${slug(reg.tipo)}_${reg.fotoId.slice(-5)}.jpg`;const f=await DB.get('fotos',reg.fotoId);if(f)pasta.file(n,f.blob);return nomes[reg.fotoId]=n};
   for(const v of vists){
     const regs=await DB.by('registros','vistoriaId',v.id),rm=Object.fromEntries(regs.map(r=>[r.itemId,r]));
     const itens=Object.values(I).filter(i=>i.localId===v.localId&&(i.ativo!==false||rm[i.id])).sort((a,b)=>a.ordem-b.ordem);
     const porCat={};
-    for(const it of itens){const r=rm[it.id],src=r||it,prev=await anterior(it.id,v,VM);
-      rows.push({'Local de vistoria':L[v.localId]?.nome||'','Data':v.data,'Categoria':src.categoria,'Tipo do item':src.tipo,'Identificação':src.identificacao||'','Conformidade':r?.conformidade||'Pendente','Descrição':r?.descricao||'','Foto':await nomeFoto(r),'ID vistoriador':v.vistoriador,'Posição (ponto de referência)':src.ponto,
+    for(const it of itens){const r=rm[it.id],src=r||it,prev=await anterior(it,v,VM);
+      rows.push({'Local de vistoria':L[v.localId]?.nome||'','Data':v.data,'Categoria':src.categoria,'Tipo do item':src.tipo,'Identificação':src.identificacao||'','Conformidade':r?.conformidade||'Pendente','Situação encontrada':sitTxt(r),'Foto':await nomeFoto(r&&{...r,data:v.data,localId:v.localId}),'ID vistoriador':v.vistoriador,'Posição (ponto de referência)':src.ponto,
         'Latitude':r?.lat??'','Longitude':r?.lon??'','Precisão GPS (m)':r?.acc!=null?Math.round(r.acc):'','Hora da foto':r?.fotoEm?new Date(r.fotoEm).toLocaleTimeString('pt-BR'):'',
-        'Foto anterior':await nomeFoto(prev),'Data da vistoria anterior':prev?VM[prev.vistoriaId].data:'','Conformidade anterior':prev?.conformidade||'','Descrição anterior':prev?.descricao||'','ID item':it.id,'ID vistoria':v.id});
+        'Foto anterior':await nomeFoto(prev),'Data da vistoria anterior':prev?.data||'','Conformidade anterior':prev?.conformidade||'','Situação anterior':sitTxt(prev),'ID item':it.id,'ID vistoria':v.id});
       const k=src.categoria||'Outros',c=porCat[k]||(porCat[k]={i:0,s:0,n:0,na:0,p:0});c.i++;const cf=r?.conformidade;if(cf==='Sim')c.s++;else if(cf==='Não')c.n++;else if(cf==='N/A')c.na++;else c.p++}
     for(const [k,c] of Object.entries(porCat))resumo.push({'Local de vistoria':L[v.localId]?.nome||'','Data':v.data,'ID vistoriador':v.vistoriador,'Categoria':k,'Itens':c.i,'Conformes':c.s,'Não conformes':c.n,'N/A':c.na,'Pendentes':c.p,'% conformidade':c.s+c.n?Math.round(c.s/(c.s+c.n)*1000)/10:''});
   }
-  const larg={'Local de vistoria':22,'Descrição':40,'Foto':40,'Foto anterior':40,'Posição (ponto de referência)':24,'Tipo do item':18,'Descrição anterior':30,'Categoria':20};
+  const larg={'Local de vistoria':22,'Situação encontrada':50,'Situação anterior':40,'Foto':40,'Foto anterior':40,'Posição (ponto de referência)':24,'Tipo do item':18,'Categoria':20};
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,folha(rows.filter(r=>r.Conformidade==='Não'),COLS.slice(0,18),larg),'Inconformidades');
   XLSX.utils.book_append_sheet(wb,folha(rows,COLS,larg),'Registros');
@@ -393,28 +440,57 @@ async function exportar(vids){
   zip.file('LEIA-ME.txt','Abra o arquivo .xlsx depois de extrair (descompactar) este .zip.\nAs colunas "Foto" e "Foto anterior" têm links para as imagens na pasta "fotos".\nMantenha o .xlsx e a pasta "fotos" juntos.\n');
   const blob=await zip.generateAsync({type:'blob',compression:'STORE'});entregar(blob,base+'.zip','application/zip');
 }
-const CAD_COLS=['ID item','Local','Ponto de referência','Categoria','Tipo do item','Identificação','Ordem','Ativo'];
+const CAD_COLS=['ID item','Local','Ponto de referência','Categoria','Tipo do item','Identificação','Ordem','Ativo','Foto de referência','Data da referência','Vistoriador da referência','Conformidade na referência','Situação na referência','ID vistoria da referência'];
 async function exportarCadastro(){
-  if(!libs())return;const L=mapById(await DB.all('locais')),itens=(await DB.all('itens')).sort((a,b)=>(L[a.localId]?.nome||'').localeCompare(L[b.localId]?.nome||'')||a.ordem-b.ordem);
-  const rows=itens.map(i=>({'ID item':i.id,'Local':L[i.localId]?.nome||'','Ponto de referência':i.ponto,'Categoria':i.categoria,'Tipo do item':i.tipo,'Identificação':i.identificacao||'','Ordem':i.ordem,'Ativo':i.ativo===false?'Não':'Sim'}));
-  if(!rows.length)rows.push({'ID item':'','Local':'Terminal Exemplo','Ponto de referência':'Catraca','Categoria':'Segurança','Tipo do item':'Extintor','Identificação':'Extintor 01','Ordem':1,'Ativo':'Sim'});
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,folha(rows,CAD_COLS,{'Local':22,'Ponto de referência':24,'Tipo do item':20,'Identificação':24,'ID item':14}),'Itens');
-  const cats=(await cfg('categorias',CATS_DEF)).map(c=>({'Categoria':c}));XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(cats),'Categorias');
-  entregar(new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),`Cadastro_itens_${hoje()}.xlsx`,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  if(!libs())return;toast('Gerando cadastro com fotos…',6000);
+  const L=mapById(await DB.all('locais')),VM=mapById(await DB.all('vistorias')),itens=(await DB.all('itens')).sort((a,b)=>(L[a.localId]?.nome||'').localeCompare(L[b.localId]?.nome||'')||a.ordem-b.ordem);
+  const zip=new JSZip(),pasta=zip.folder('fotos'),rows=[];let nf=0;
+  for(const i of itens){const ref=await anterior(i,VFIM,VM);let nome='';
+    if(ref){nome=`${ref.data}_${slug(L[i.localId]?.nome)}_${slug(i.ponto)}_${slug(i.tipo)}_${ref.fotoId.slice(-5)}.jpg`;const f=await DB.get('fotos',ref.fotoId);if(f){pasta.file(nome,f.blob);nf++}else nome=''}
+    rows.push({'ID item':i.id,'Local':L[i.localId]?.nome||'','Ponto de referência':i.ponto,'Categoria':i.categoria,'Tipo do item':i.tipo,'Identificação':i.identificacao||'','Ordem':i.ordem,'Ativo':i.ativo===false?'Não':'Sim',
+      'Foto de referência':nome,'Data da referência':nome?ref.data:'','Vistoriador da referência':nome?ref.vistoriador||'':'','Conformidade na referência':nome?ref.conformidade||'':'','Situação na referência':nome?sitTxt(ref):'','ID vistoria da referência':nome?ref.vistoriaId||'':''})}
+  if(!rows.length)rows.push({'ID item':'','Local':'Terminal Exemplo','Ponto de referência':'Área externa','Categoria':'Segurança','Tipo do item':'Extintor','Identificação':'Extintor 01','Ordem':1,'Ativo':'Sim'});
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,folha(rows,CAD_COLS,{'Local':22,'Ponto de referência':24,'Tipo do item':22,'Identificação':20,'ID item':14,'Foto de referência':45,'Situação na referência':45}),'Itens');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet((await cfg('categorias',CATS_DEF)).map(c=>({'Categoria':c}))),'Categorias');
+  const base=`Cadastro_itens_${hoje()}`;zip.file(base+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx'}));
+  zip.file('LEIA-ME.txt','Cadastro de itens com a foto de referência mais recente de cada item (pasta "fotos").\nPara levar a outro celular: em "Importar cadastro", escolha este .zip.\nSe editar a planilha no computador, mantenha o .xlsx e a pasta "fotos" juntos e compacte de novo em .zip.\n');
+  entregar(await zip.generateAsync({type:'blob',compression:'STORE'}),base+'.zip','application/zip');toast(`${rows.length} itens · ${nf} foto(s) de referência`,3000);
 }
+function dataIso(x){if(!x)return '';if(x instanceof Date)return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`;
+  if(typeof x==='number'){const d=new Date(Date.UTC(1899,11,30)+Math.round(x)*864e5);return d.toISOString().slice(0,10)}
+  const t=String(x).trim(),m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;return /^\d{4}-\d{2}-\d{2}/.test(t)?t.slice(0,10):''}
 async function importarCadastro(){
-  if(!libs())return;const f=await pickFile('.xlsx,.xls,.csv',false);if(!f)return;
-  try{const wb=XLSX.read(await f.arrayBuffer());const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
-    const locais=await DB.all('locais'),porNome=Object.fromEntries(locais.map(l=>[l.nome.toLowerCase().trim(),l]));let novos=0,atual=0,cats=await cfg('categorias',CATS_DEF);
+  if(!libs())return;const i=$('#fin');
+  const files=await new Promise(res=>{i.value='';i.accept='.zip,.xlsx,.xls,.csv,image/jpeg,image/png';i.multiple=true;i.removeAttribute('capture');i.onchange=()=>res([...i.files]);i.oncancel=()=>res([]);i.click()});i.multiple=false;
+  if(!files.length)return;toast('Importando cadastro…',8000);
+  try{let planilha=null;const fotos={};
+    for(const f of files){const n=f.name.toLowerCase();let z=null;
+      if(!/\.(jpe?g|png|csv)$/.test(n)){try{z=await JSZip.loadAsync(f)}catch(e){}if(z&&z.file('[Content_Types].xml')){planilha=await f.arrayBuffer();continue}}
+      if(z){for(const [p,e] of Object.entries(z.files)){if(e.dir||p.startsWith('__MACOSX'))continue;const b=p.split('/').pop(),lb=b.toLowerCase();
+          if(/\.(xlsx|xls|csv)$/.test(lb)&&!lb.startsWith('~$')&&!planilha)planilha=await e.async('arraybuffer');else if(/\.(jpe?g|png)$/.test(lb))fotos[b]=e}}
+      else if(/\.(xlsx|xls|csv)$/.test(n))planilha=await f.arrayBuffer();else if(/\.(jpe?g|png)$/.test(n))fotos[f.name]=f}
+    if(!planilha)return toast('Nenhuma planilha encontrada no arquivo');
+    const wb=XLSX.read(planilha,{cellDates:true}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+    const VM=mapById(await DB.all('vistorias')),locais=await DB.all('locais'),porNome=Object.fromEntries(locais.map(l=>[l.nome.toLowerCase().trim(),l]));
+    let novos=0,atual=0,nfotos=0,semArq=0,cats=await cfg('categorias',CATS_DEF);
     for(const r of rows){const ln=String(r['Local']||'').trim(),tipo=String(r['Tipo do item']||'').trim();if(!ln||!tipo)continue;
-      let l=porNome[ln.toLowerCase()];if(!l){l={id:uid(),nome:ln};await DB.put('locais',l);porNome[ln.toLowerCase()]=l}
+      let l=porNome[ln.toLowerCase()];if(!l){l={id:uid(),nome:ln,ficha:fichaSugerida(ln)};await DB.put('locais',l);porNome[ln.toLowerCase()]=l}
       const id=String(r['ID item']||'').trim(),ex=id?await DB.get('itens',id):null,lst=await itensDoLocal(l.id,true);
-      const cat=String(r['Categoria']||'').trim()||TIPO_CAT[tipo.toLowerCase()]||'Outros';if(!cats.includes(cat))cats.push(cat);
+      const cat=String(r['Categoria']||'').trim()||CATALOGO_MAP[normTipo(tipo)]?.cat||TIPO_CAT[tipo.toLowerCase()]||'Outros';if(!cats.includes(cat))cats.push(cat);
       const o={...(ex||{id:id||uid(),criadoEm:agora()}),localId:l.id,ponto:String(r['Ponto de referência']||'').trim()||'Sem referência',categoria:cat,tipo,identificacao:String(r['Identificação']||'').trim(),
         ordem:r['Ordem']!==''&&!isNaN(+r['Ordem'])?+r['Ordem']:(ex?.ordem??(lst.length?lst[lst.length-1].ordem+1:1)),ativo:String(r['Ativo']||'Sim').toLowerCase().startsWith('n')?false:true};
+      // foto de referência
+      const arq=String(r['Foto de referência']||'').trim().split(/[\\/]/).pop(),vref=String(r['ID vistoria da referência']||'').trim();
+      if(arq&&!(vref&&VM[vref])&&o.ref?.arquivo!==arq){const e=fotos[arq]||Object.entries(fotos).find(([k])=>k.toLowerCase()===arq.toLowerCase())?.[1];
+        if(e){const blob=e.async?await e.async('blob'):e;const fid=uid();await DB.put('fotos',{id:fid,blob:new Blob([blob],{type:'image/jpeg'})});if(o.ref?.fotoId)await apagarFoto(o.ref.fotoId);
+          const conf=String(r['Conformidade na referência']||'').trim();
+          o.ref={fotoId:fid,arquivo:arq,data:dataIso(r['Data da referência'])||hoje(),vistoriador:String(r['Vistoriador da referência']||'').trim(),conformidade:['Sim','Não','N/A'].includes(conf)?conf:null,situacao:[],descricao:String(r['Situação na referência']||'').trim(),vistoriaId:vref||null};nfotos++}
+        else semArq++}
       await DB.put('itens',o);ex?atual++:novos++}
-    await setCfg('categorias',cats);toast(`Cadastro importado: ${novos} novo(s), ${atual} atualizado(s)`,3500);home();
-  }catch(e){console.error(e);toast('Não foi possível ler a planilha')}
+    await setCfg('categorias',cats);$('#toast').classList.remove('on');
+    openModal(`<h3>Cadastro importado</h3><div class="sum"><span>Itens novos</span><b>${novos}</b><span>Itens atualizados</span><b>${atual}</b><span>Fotos de referência importadas</span><b>${nfotos}</b>${semArq?`<span>Fotos citadas na planilha e não encontradas</span><b style="color:var(--nao)">${semArq}</b>`:''}</div>${semArq?'<p class="small muted">Importe o .zip completo (planilha + pasta fotos) ou selecione a planilha junto com as fotos.</p>':''}<div class="actions col"><button class="btn" id="iOk">OK</button></div>`);
+    $('#iOk').onclick=()=>{closeModal();home()};
+  }catch(e){console.error(e);toast('Não foi possível ler o arquivo')}
 }
 async function backup(){
   if(!libs())return;toast('Gerando backup…',6000);const zip=new JSZip(),dados={versao:1,geradoEm:agora()};
@@ -432,16 +508,13 @@ async function restaurar(){
   }catch(e){console.error(e);toast('Arquivo de backup inválido')}
 }
 async function carregarExemplo(){
-  const lid=uid(),ps=[];await DB.put('locais',{id:lid,nome:'Terminal Exemplo'});
-  [['Catraca','Segurança','Extintor','Extintor 01'],['Catraca','Operação','Catraca','Bloqueio 1 a 4'],['Plataforma A','Limpeza','Lixeira',''],['Plataforma A','Acessibilidade','Piso tátil',''],['Plataforma A','Sinalização e comunicação','Painel informativo',''],['Sanitários','Limpeza','Sanitário','Masculino']]
-  .map((x,i)=>({id:uid(),localId:lid,ponto:x[0],categoria:x[1],tipo:x[2],identificacao:x[3],ordem:i+1,ativo:true,criadoEm:agora()})).forEach(o=>ps.push(DB.put('itens',o)));await Promise.all(ps);
-  toast('Exemplo carregado: Terminal Exemplo com 6 itens');
+  const lid=uid();await DB.put('locais',{id:lid,nome:'Estação Exemplo'});const n=await carregarFicha(lid,'Estação');
+  toast(`Exemplo carregado: Estação Exemplo com ${n} itens da ficha padrão`,3000);
 }
-
 /* ---------- início ---------- */
 (async()=>{
   try{await DB.open()}catch(e){app.innerHTML='<div class="empty">Este navegador não permite salvar dados. Abra o app no Chrome (Android) ou Safari (iPhone).</div>';return}
-  navigator.storage?.persist?.();
+  navigator.storage?.persist?.();await garantirCats();await semearLocais();
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
   let e=null;try{e=JSON.parse(localStorage.getItem('estado')||'null')}catch(x){}
   if(e?.view==='item'&&e.vid&&await DB.get('vistorias',e.vid))itemView(e.vid,e.idx||0);
