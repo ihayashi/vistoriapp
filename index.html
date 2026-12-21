@@ -79,6 +79,12 @@ label.chk{display:flex;gap:10px;align-items:center}label.chk input{width:22px;he
 #mleg{position:fixed;left:0;right:0;z-index:4;display:flex;gap:12px;flex-wrap:wrap;justify-content:center;padding:6px 10px;background:#fff;border-bottom:1px solid var(--bd);font-size:12.5px;color:var(--mut)}
 #mleg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 #mapa{position:fixed;left:0;right:0;width:100%;border:0;background:#191314;z-index:3}
+.fgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}
+.fth{position:relative}.fth.main{grid-column:1/-1}
+.fth img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block;background:#ddd;cursor:zoom-in}.fth.main img{aspect-ratio:auto}
+.fdel{position:absolute;top:5px;right:5px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:15px;cursor:pointer}
+.ftag{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.6);color:#fff;font-size:11.5px;padding:2px 7px;border-radius:6px}
+.elo{background:#e8f0fe;color:#0b57d0;border-radius:10px;padding:9px 12px;font-size:13.5px;margin-top:10px}
 .sum{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:15px;margin:10px 0}
 </style>
 </head>
@@ -154,11 +160,20 @@ async function anterior(it,v,vm){
   c.sort((x,y)=>y.ord.localeCompare(x.ord));return c[0]||null;
 }
 const VFIM={id:'',data:'9999-12-31',criadaEm:'~'};
-async function salvarReg(v,it,patch){
+const fotosDe=r=>r?(r.fotos||(r.fotoId?[{id:r.fotoId,em:r.fotoEm,lat:r.lat,lon:r.lon,acc:r.acc}]:[])):[];
+const CAMPOS_ELO=['conformidade','situacao','outros','confManual','descricao','fotos','fotoId','fotoEm','lat','lon','acc'];
+// Salva o registro do item; se o item for o mesmo elemento de outros (grupo), copia o registro para eles
+async function salvarReg(v,it,patch,espelhar=true){
   const id=v.id+'|'+it.id;const r=(await DB.get('registros',id))||{id,vistoriaId:v.id,itemId:it.id,criadoEm:agora()};
   Object.assign(r,patch,{ponto:it.ponto,categoria:it.categoria,tipo:it.tipo,identificacao:it.identificacao||'',atualizadoEm:agora()});
-  await DB.put('registros',r);return r;
+  if('fotos' in patch){const f0=patch.fotos[0];Object.assign(r,{fotoId:f0?.id||null,fotoEm:f0?.em||null,lat:f0?.lat??null,lon:f0?.lon??null,acc:f0?.acc??null})}
+  if(espelhar)r.espelhoDe=null;
+  await DB.put('registros',r);
+  if(espelhar&&it.grupo){const irm=(await DB.by('itens','localId',it.localId)).filter(x=>x.grupo===it.grupo&&x.id!==it.id&&x.ativo!==false);
+    for(const x of irm){const c={espelhoDe:it.id};CAMPOS_ELO.forEach(k=>{if(k in r)c[k]=r[k]});await salvarReg(v,x,c,false)}}
+  return r;
 }
+async function fotoEmUso(fid){if((await DB.all('registros')).some(x=>fotosDe(x).some(f=>f.id===fid)))return true;return (await DB.all('itens')).some(i=>i.ref?.fotoId===fid)}
 async function progresso(v){
   const itens=await itensDoLocal(v.localId,true);const regs=await DB.by('registros','vistoriaId',v.id);const rm=Object.fromEntries(regs.map(r=>[r.itemId,r]));
   const lista=itens.filter(i=>i.ativo!==false||rm[i.id]);
@@ -178,14 +193,20 @@ async function semearLocais(){if(await cfg('seed-locais-v1',false))return;const 
     await DB.put('locais',{id,nome,ordem:i+1});await carregarFicha(id,fichaSugerida(nome),true);const l=await DB.get('locais',id);l.ordem=i+1;await DB.put('locais',l)}
   await setCfg('seed-locais-v1',true)}
 // Terminais com mapa: troca a lista da ficha por itens ligados aos ambientes do mapa (IDs fixos, iguais em todos os celulares)
-async function semearMapas(){if(await cfg('seed-mapas-v1',false))return;await garantirCats();
+async function semearMapas(){if(await cfg('seed-mapas-v2',false))return;await garantirCats();
+  const chave=(k,t)=>(k||'')+'|'+normTipo(t),usadoAlgures=async it=>(await DB.by('registros','itemId',it.id)).length||it.ref;
   for(const [lid,term] of Object.entries(MAPA_DO_LOCAL)){const l=await DB.get('locais',lid);if(!l)continue;
-    const novos=itensDoMapa(term,l.ficha||fichaSugerida(l.nome));if(!novos.length)continue;
-    for(const it of await DB.by('itens','localId',lid)){if(it.mapaKey!==undefined)continue;const regs=await DB.by('registros','itemId',it.id);
-      if(regs.length||it.ref){it.ativo=false;await DB.put('itens',it)}else await DB.del('itens',it.id)}
-    const ps=novos.map((n,i)=>{const id=`${lid}-m${String(i+1).padStart(3,'0')}`;return DB.get('itens',id).then(ex=>ex?null:DB.put('itens',{id,localId:lid,ponto:n.ponto,tipo:n.tipo,categoria:CATALOGO_MAP[normTipo(n.tipo)]?.cat||'Outros',identificacao:'',ordem:i+1,ativo:true,mapaKey:n.mapaKey,criadoEm:agora()}))});
-    await Promise.all(ps);l.mapa=term;await DB.put('locais',l)}
-  await setCfg('seed-mapas-v1',true)}
+    const novos=itensDoMapa(term,l.ficha||fichaSugerida(l.nome));if(!novos.length)continue;const exist=await DB.by('itens','localId',lid);
+    for(const it of exist.filter(i=>i.mapaKey===undefined)){if(await usadoAlgures(it)){it.ativo=false;await DB.put('itens',it)}else await DB.del('itens',it.id)}
+    const sem=exist.filter(i=>i.mapaKey!==undefined&&(i.semente||/^loc-\d\d-m\d{3}$/.test(i.id))),porCh={};sem.forEach(i=>{const k=chave(i.mapaKey,i.tipo);if(!porCh[k])porCh[k]=i});
+    const usados=new Set();
+    for(const [i,n] of novos.entries()){const k=chave(n.mapaKey,n.tipo),ex=porCh[k];
+      if(ex&&!usados.has(ex.id)){usados.add(ex.id);Object.assign(ex,{ordem:i+1,grupo:n.grupo||null,semente:true});await DB.put('itens',ex);continue}
+      let id=`${lid}-${n.mapaKey||'geral'}-${slug(n.tipo)}`,q=2;while(await DB.get('itens',id))id=`${lid}-${n.mapaKey||'geral'}-${slug(n.tipo)}-${q++}`;
+      await DB.put('itens',{id,localId:lid,ponto:n.ponto,tipo:n.tipo,categoria:CATALOGO_MAP[normTipo(n.tipo)]?.cat||'Outros',identificacao:'',ordem:i+1,ativo:true,mapaKey:n.mapaKey,grupo:n.grupo||null,semente:true,criadoEm:agora()})}
+    for(const it of sem)if(!usados.has(it.id)){if(await usadoAlgures(it)){it.ativo=false;await DB.put('itens',it)}else await DB.del('itens',it.id)}
+    l.mapa=term;await DB.put('locais',l)}
+  await setCfg('seed-mapas-v2',true)}
 const termoDo=l=>l?.mapa||MAPA_DO_LOCAL[l?.id]||null;
 const nomeAmb=(term,key)=>{const a=AMBIENTES[term]?.ambientes.find(x=>x[0]===key);if(!a)return '';const M=AMBIENTES[term];return (M.multi?M.pisos[a[1]]+' · ':'')+a[3]};
 const ordLocais=a=>a.sort((x,y)=>(x.ordem||999)-(y.ordem||999)||x.nome.localeCompare(y.nome));
@@ -273,7 +294,7 @@ async function novaVistoria(){
     await setCfg('vistoriador',vis);const v={id:uid(),localId:lid,data:d,vistoriador:vis,status:'andamento',criadaEm:agora()};await DB.put('vistorias',v);closeModal();if(termoDo(await DB.get('locais',lid)))mapaView(v.id);else itemView(v.id,0)};
 }
 
-let descTimer=null,FILTRO=null;
+let descTimer=null,FILTRO=null;const MAXF=8;
 async function itemView(vid,idx){
   const v=await DB.get('vistorias',vid);if(!v)return home();
   const loc=await DB.get('locais',v.localId);const itens=await itensDoLocal(v.localId);
@@ -287,15 +308,16 @@ async function itemView(vid,idx){
   const regsV=await DB.by('registros','vistoriaId',v.id),ids=new Set(itens.map(i=>i.id)),feitos=regsV.filter(x=>x.conformidade&&ids.has(x.itemId)).length;
   const cat=CATALOGO_MAP[normTipo(it.tipo)],sit=r?.situacao||[];
   const segBtns=['Sim','Não','N/A'].map(c=>`<button data-c="${c}" class="c-${cls(c)} ${r?.conformidade===c?'on':''}">${CONF[c]}</button>`).join('');
-  const fUrl=await urlFoto(r?.fotoId),pUrl=prev?await urlFoto(prev.fotoId):null;
+  const fotos=fotosDe(r),fUrls=await Promise.all(fotos.map(f=>urlFoto(f.id))),pUrl=prev?await urlFoto(prev.fotoId):null;
+  const irmaos=it.grupo?itens.filter(x=>x.grupo===it.grupo&&x.id!==it.id):[];
   app.innerHTML=`${v.status==='concluida'?`<div class="banner">Vistoria concluída. Alterações ainda são salvas.</div>`:''}
   <div class="prog"><div class="bar"><i style="width:${Math.round(feitos/itens.length*100)}%"></i></div><div class="row small"><span>Item <b>${idx+1}</b> de ${itens.length} · ${feitos} avaliado(s)</span><button class="link" id="lista">Ver lista ☰</button></div></div>
   <div class="card"><span class="pill">📍 ${esc(it.ponto)}</span><div class="itemtitle">${esc(it.tipo)}${it.identificacao?` <span class="muted" style="font-weight:500;font-size:17px">· ${esc(it.identificacao)}</span>`:''}</div>
-   <div class="row"><span class="cat">Categoria: ${esc(it.categoria)}</span><button class="link" id="edit">Editar item</button></div></div>
+   <div class="row"><span class="cat">Categoria: ${esc(it.categoria)}</span><button class="link" id="edit">Editar item</button></div>${irmaos.length?`<div class="elo">🔗 Mesmo elemento em: <b>${irmaos.map(x=>esc(x.ponto)).join('</b>, <b>')}</b>. O que for registrado aqui vale também lá.</div>`:''}</div>
   ${prev?`<details class="card prev" ${r?.fotoId?'':'open'}><summary>${prev.importada&&prev.arquivo?'Referência importada':'Vistoria anterior'} · ${fmtData(prev.data)}${prev.vistoriador?' · '+esc(prev.vistoriador):''} · <span class="c-${cls(prev.conformidade)}">${CONF[prev.conformidade]||'sem avaliação'}</span></summary>${pUrl?`<img src="${pUrl}" class="foto" alt="Foto da vistoria anterior">`:''}${sitTxt(prev)?`<p class="small"><b>Situação:</b> ${esc(sitTxt(prev))}</p>`:''}</details>`:`<p class="muted small pad">Sem foto anterior deste item.</p>`}
-  <div class="card"><div class="lbl">Foto atual *</div>
-   ${fUrl?`<img src="${fUrl}" class="foto" alt="Foto atual">`:`<button class="fotoph" id="cam"><span>📷</span><br>Tirar foto</button>`}
-   <div class="row small"><span id="gps" class="muted">${gpsTxt(r)}</span><span style="white-space:nowrap">${fUrl?'<button class="link" id="cam2">Refazer</button> · ':''}<button class="link" id="gal">Galeria</button></span></div></div>
+  <div class="card"><div class="lbl">Fotos *${fotos.length?` <span class="muted small" style="font-weight:400">(${fotos.length} de ${MAXF})</span>`:''}</div>
+   ${fotos.length?`<div class="fgrid">${fotos.map((f,k)=>`<div class="fth ${k===0?'main':''}"><img src="${fUrls[k]}" data-z="${k}" alt="${k===0?'Foto atual':'Foto '+(k+1)}"><button class="fdel" data-d="${k}" aria-label="Apagar foto">✕</button>${k===0&&fotos.length>1?'<span class="ftag">Principal</span>':''}</div>`).join('')}</div>`:`<button class="fotoph" id="cam"><span>📷</span><br>Tirar foto</button>`}
+   <div class="row small"><span id="gps" class="muted">${gpsTxt(r)}</span><span style="white-space:nowrap">${fotos.length&&fotos.length<MAXF?'<button class="link" id="cam2">＋ Foto</button> · ':''}<button class="link" id="gal">Galeria</button></span></div></div>
   <div class="card">${cat?`<div class="lbl">Situação encontrada *${cat.multi?' <span class="muted small" style="font-weight:400">(marque todas que se aplicam)</span>':''}</div>
    <div class="ops">${cat.ops.map((o,k)=>`<button class="op ${sit.includes(o.t)?'on':''}" data-k="${k}"><i class="dot ${cls(o.c)}"></i><span>${esc(o.t)}</span></button>`).join('')}<button class="op ${r?.outros?'on':''}" data-k="outro"><i class="dot"></i><span>Outros (descrever)</span></button></div>
    ${r?.outros?`<textarea id="desc" rows="3" style="margin:-6px 0 14px" placeholder="Descreva a situação encontrada">${esc(r?.descricao||'')}</textarea>`:''}
@@ -319,13 +341,17 @@ async function itemView(vid,idx){
     if(cat.multi){if(s.includes(o.t))s=s.filter(x=>x!==o.t);else if(o.c==='N/A')s=[o.t];else s=[...s.filter(x=>cat.ops.find(q=>q.t===x)?.c!=='N/A'),o.t]}else s=s.includes(o.t)&&s.length===1?[]:[o.t];
     s=cat.ops.filter(q=>s.includes(q.t)).map(q=>q.t);await salvarReg(v,it,{situacao:s,outros,conformidade:confDe(s,cat),confManual:false});
     const y=window.scrollY;await itemView(vid,idx);window.scrollTo(0,y)});
-  const foto=async gal=>{const posP=getPos();const f=await pickFile('image/*',!gal);if(!f)return;$('#gps').textContent='Processando foto e posição…';
+  const foto=async gal=>{if(fotosDe(await DB.get('registros',v.id+'|'+it.id)).length>=MAXF)return toast(`Máximo de ${MAXF} fotos por item`);const posP=getPos();const f=await pickFile('image/*',!gal);if(!f)return;$('#gps').textContent='Processando foto e posição…';
     const pos=await posP,now=new Date();
     const linhas=[`${loc.nome} · ${it.ponto} · ${it.tipo}${it.identificacao?' ('+it.identificacao+')':''}`,`${now.toLocaleDateString('pt-BR')} ${now.toLocaleTimeString('pt-BR')} · ${v.vistoriador}${pos?` · ${pos.lat.toFixed(6)}, ${pos.lon.toFixed(6)} ±${Math.round(pos.acc)} m`:''}`];
     const blob=await processarFoto(f,linhas),fid=uid();try{await DB.put('fotos',{id:fid,blob})}catch(e){$('#gps').textContent='Foto não salva';return openModal(`<h3>Sem espaço para salvar a foto</h3><p class="small muted">O armazenamento do app está cheio. Exporte e libere espaço apagando vistorias antigas.</p><div class="actions col"><button class="btn" onclick="closeModal();liberarEspaco()">Liberar espaço</button><button class="btn ghost" onclick="closeModal()">Fechar</button></div>`)}
-    const old=await DB.get('registros',v.id+'|'+it.id);if(old?.fotoId)await apagarFoto(old.fotoId);
-    await salvarDesc();await salvarReg(v,it,{fotoId:fid,fotoEm:now.toISOString(),lat:pos?.lat??null,lon:pos?.lon??null,acc:pos?.acc??null});
+    const fs=fotosDe(await DB.get('registros',v.id+'|'+it.id));fs.push({id:fid,em:now.toISOString(),lat:pos?.lat??null,lon:pos?.lon??null,acc:pos?.acc??null});
+    await salvarDesc();await salvarReg(v,it,{fotos:fs});
     if(!pos)toast('Foto salva sem GPS (sinal indisponível)');itemView(vid,idx)};
+  $$('.fdel').forEach(b=>b.onclick=async()=>{if(!await confirmar('Apagar esta foto?',irmaos.length?'A foto também sai dos itens ligados a este elemento.':'A foto será apagada deste item.','Apagar',true))return;
+    await salvarDesc();const fs=fotosDe(await DB.get('registros',v.id+'|'+it.id)),[f]=fs.splice(+b.dataset.d,1);await salvarReg(v,it,{fotos:fs});if(f&&!await fotoEmUso(f.id))await apagarFoto(f.id);const y=scrollY;await itemView(vid,idx);scrollTo(0,y)});
+  $$('.fth img').forEach(im=>im.onclick=()=>{const k=+im.dataset.z,m=openModal(`<img src="${im.src}" class="foto" alt=""><div class="actions">${k?'<button class="btn sec" id="zP">Tornar principal</button>':''}<button class="btn ghost" id="zX">Fechar</button></div>`);
+    $('#zX',m).onclick=closeModal;if($('#zP',m))$('#zP',m).onclick=async()=>{const fs=fotosDe(await DB.get('registros',v.id+'|'+it.id)),[f]=fs.splice(k,1);fs.unshift(f);await salvarReg(v,it,{fotos:fs});closeModal();itemView(vid,idx)}});
   if($('#cam'))$('#cam').onclick=()=>foto(false);if($('#cam2'))$('#cam2').onclick=()=>foto(false);$('#gal').onclick=()=>foto(true);
   $('#edit').onclick=async()=>{await salvarDesc();editarItem(it,{onSave:async()=>{const l=await itensDoLocal(v.localId);const k=l.findIndex(x=>x.id===it.id);itemView(vid,k<0?Math.min(idx,l.length-1):k)}})};
   $('#lista').onclick=async()=>{await salvarDesc();FILTRO=null;listaView(vid)};
@@ -424,11 +450,14 @@ async function editarItem(item,ctx={}){
    <label>Tipo do item *<input id="fT" list="dlT" value="${esc(item?.tipo||'')}" placeholder="Ex.: Extintor"></label><datalist id="dlT">${tipos.map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
    <label>Categoria *<select id="fC"><option value="">Selecione…</option>${cats.map(c=>`<option ${item?.categoria===c?'selected':''}>${esc(c)}</option>`).join('')}<option value="__nova">＋ Nova categoria…</option></select></label>
    <p class="small muted" id="fH"></p>
+   <label>Mesmo elemento que (opcional)<select id="fL"></select></label><p class="small muted" style="margin:4px 0 0">Use quando o mesmo elemento aparece em outro ponto ou piso: ao vistoriar um, o outro recebe o mesmo registro.</p>
    <label>Identificação (opcional)<input id="fI" value="${esc(item?.identificacao||'')}" placeholder="Ex.: Extintor 02, lado norte"></label>
    ${item?`<label class="chk"><input type="checkbox" id="fA" ${item.ativo!==false?'checked':''}> Item ativo (aparece nas vistorias)</label>`:''}
    <div class="actions"><button class="btn ghost" id="fX">Cancelar</button><button class="btn" id="fS">Salvar</button></div>`);
   const sc=$('#fC',m);let manual=!!item;sc.onchange=async()=>{manual=true;if(sc.value==='__nova'){const n=(prompt('Nome da nova categoria:')||'').trim();if(!n){sc.value='';return}
     const lst=await cfg('categorias',CATS_DEF);if(!lst.includes(n)){lst.push(n);await setCfg('categorias',lst)}const o=document.createElement('option');o.textContent=n;sc.insertBefore(o,sc.lastElementChild);sc.value=n}};
+  const fl=()=>{const t=normTipo($('#fT',m).value),op=todos.filter(x=>x.id!==item?.id&&x.ativo!==false&&normTipo(x.tipo)===t),atual=item?.grupo?todos.find(x=>x.id!==item.id&&x.grupo===item.grupo)?.id:'';
+    $('#fL',m).innerHTML='<option value="">Não (elemento único)</option>'+op.map(x=>`<option value="${x.id}" ${x.id===atual?'selected':''}>${esc(x.ponto)}${x.identificacao?' · '+esc(x.identificacao):''}</option>`).join('');$('#fL',m).closest('label').style.display=op.length?'':'none';$('#fL',m).closest('label').nextElementSibling.style.display=op.length?'':'none'};fl();$('#fT',m).addEventListener('change',fl);
   const hint=()=>{const c=CATALOGO_MAP[normTipo($('#fT',m).value)];$('#fH',m).textContent=c?`✓ Tipo da ficha padrão: ${c.ops.length} situações prontas para escolher.`:'Tipo livre: a avaliação será Conforme / Não conforme / N/A com comentário.'};hint();
   $('#fT',m).addEventListener('input',hint);
   $('#fT',m).oninput=e=>{if(manual)return;const t=e.target.value.toLowerCase().trim();const c=CATALOGO_MAP[normTipo(t)]?.cat||aprend[t]||TIPO_CAT[t];if(c){if(![...sc.options].some(o=>o.value===c)){const o=document.createElement('option');o.textContent=c;sc.insertBefore(o,sc.lastElementChild)}sc.value=c}};
@@ -439,6 +468,7 @@ async function editarItem(item,ctx={}){
     let o;if(item){o={...item,ponto,tipo,categoria,identificacao:$('#fI',m).value.trim(),ativo:$('#fA',m).checked,mapaKey}}
     else{let ordem;if(ctx.depoisDe){const k=todos.findIndex(i=>i.id===ctx.depoisDe.id),prox=todos[k+1];ordem=prox?(ctx.depoisDe.ordem+prox.ordem)/2:ctx.depoisDe.ordem+1}else ordem=todos.length?todos[todos.length-1].ordem+1:1;
       o={id:uid(),localId,ponto,tipo,categoria,identificacao:$('#fI',m).value.trim(),ordem,ativo:true,mapaKey,criadoEm:agora()}}
+    const alvo=$('#fL',m).value;if(alvo){const t=await DB.get('itens',alvo);const g=t.grupo||o.grupo||('g-'+uid());if(t.grupo!==g){t.grupo=g;await DB.put('itens',t)}o.grupo=g}else if(item?.grupo)o.grupo=null;
     await DB.put('itens',o);closeModal();toast('Item salvo');ctx.onSave&&ctx.onSave(o)};
 }
 
@@ -461,7 +491,7 @@ async function cadastroView(localId){
 async function novoLocal(){const n=(prompt('Nome do novo local:')||'').trim();if(!n)return;const id=uid();await DB.put('locais',{id,nome:n});cadastroView(id)}
 
 /* ---------- exportação ---------- */
-const COLS=['Local de vistoria','Data','Categoria','Tipo do item','Identificação','Conformidade','Situação encontrada','Foto','ID vistoriador','Posição (ponto de referência)','Latitude','Longitude','Precisão GPS (m)','Hora da foto','Foto anterior','Data da vistoria anterior','Conformidade anterior','Situação anterior','ID item','ID vistoria'];
+const COLS=['Local de vistoria','Data','Categoria','Tipo do item','Identificação','Conformidade','Situação encontrada','Foto','Fotos adicionais','ID vistoriador','Posição (ponto de referência)','Latitude','Longitude','Precisão GPS (m)','Hora da foto','Foto anterior','Data da vistoria anterior','Conformidade anterior','Situação anterior','ID item','ID vistoria'];
 const serial=iso=>{const [y,m,d]=iso.split('-').map(Number);return (Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5};
 function libs(){if(!window.XLSX||!window.JSZip){toast('Bibliotecas ainda carregando, tente de novo');return false}return true}
 function folha(rows,cols,larg){
@@ -485,13 +515,13 @@ async function exportar(vids){
     const itens=Object.values(I).filter(i=>i.localId===v.localId&&(i.ativo!==false||rm[i.id])).sort((a,b)=>a.ordem-b.ordem);
     const porCat={};
     for(const it of itens){const r=rm[it.id],src=r||it,prev=await anterior(it,v,VM);
-      rows.push({'Local de vistoria':L[v.localId]?.nome||'','Data':v.data,'Categoria':src.categoria,'Tipo do item':src.tipo,'Identificação':src.identificacao||'','Conformidade':r?.conformidade||'Pendente','Situação encontrada':sitTxt(r),'Foto':await nomeFoto(r&&{...r,data:v.data,localId:v.localId}),'ID vistoriador':v.vistoriador,'Posição (ponto de referência)':src.ponto,
+      rows.push({'Local de vistoria':L[v.localId]?.nome||'','Data':v.data,'Categoria':src.categoria,'Tipo do item':src.tipo,'Identificação':src.identificacao||'','Conformidade':r?.conformidade||'Pendente','Situação encontrada':sitTxt(r),'Foto':await nomeFoto(r&&{...r,data:v.data,localId:v.localId}),'Fotos adicionais':(await Promise.all(fotosDe(r).slice(1).map(f=>nomeFoto({...r,fotoId:f.id,data:v.data,localId:v.localId})))).join('; '),'ID vistoriador':v.vistoriador,'Posição (ponto de referência)':src.ponto,
         'Latitude':r?.lat??'','Longitude':r?.lon??'','Precisão GPS (m)':r?.acc!=null?Math.round(r.acc):'','Hora da foto':r?.fotoEm?new Date(r.fotoEm).toLocaleTimeString('pt-BR'):'',
         'Foto anterior':await nomeFoto(prev),'Data da vistoria anterior':prev?.data||'','Conformidade anterior':prev?.conformidade||'','Situação anterior':sitTxt(prev),'ID item':it.id,'ID vistoria':v.id});
       const k=src.categoria||'Outros',c=porCat[k]||(porCat[k]={i:0,s:0,n:0,na:0,p:0});c.i++;const cf=r?.conformidade;if(cf==='Sim')c.s++;else if(cf==='Não')c.n++;else if(cf==='N/A')c.na++;else c.p++}
     for(const [k,c] of Object.entries(porCat))resumo.push({'Local de vistoria':L[v.localId]?.nome||'','Data':v.data,'ID vistoriador':v.vistoriador,'Categoria':k,'Itens':c.i,'Conformes':c.s,'Não conformes':c.n,'N/A':c.na,'Pendentes':c.p,'% conformidade':c.s+c.n?Math.round(c.s/(c.s+c.n)*1000)/10:''});
   }
-  const larg={'Local de vistoria':22,'Situação encontrada':50,'Situação anterior':40,'Foto':40,'Foto anterior':40,'Posição (ponto de referência)':24,'Tipo do item':18,'Categoria':20};
+  const larg={'Local de vistoria':22,'Fotos adicionais':40,'Situação encontrada':50,'Situação anterior':40,'Foto':40,'Foto anterior':40,'Posição (ponto de referência)':24,'Tipo do item':18,'Categoria':20};
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,folha(rows.filter(r=>r.Conformidade==='Não'),COLS.slice(0,18),larg),'Inconformidades');
   XLSX.utils.book_append_sheet(wb,folha(rows,COLS,larg),'Registros');
@@ -559,10 +589,10 @@ async function liberarEspaco(){
   toast('Calculando espaço…',4000);
   const [vists,locais,regs,itens,fotos]=await Promise.all([DB.all('vistorias'),DB.all('locais'),DB.all('registros'),DB.all('itens'),DB.all('fotos')]);
   const L=mapById(locais),tam=Object.fromEntries(fotos.map(f=>[f.id,f.blob?.size||0]));
-  const usadas=new Set([...regs.map(r=>r.fotoId),...itens.map(i=>i.ref?.fotoId)].filter(Boolean));
+  const usadas=new Set([...regs.flatMap(r=>fotosDe(r).map(f=>f.id)),...itens.map(i=>i.ref?.fotoId)].filter(Boolean));
   const orfas=fotos.filter(f=>!usadas.has(f.id)),tOrf=orfas.reduce((a,f)=>a+tam[f.id],0);
-  const porV={};regs.forEach(r=>{if(r.fotoId){const x=porV[r.vistoriaId]||(porV[r.vistoriaId]={n:0,b:0});x.n++;x.b+=tam[r.fotoId]||0}});
-  const tRef=itens.reduce((a,i)=>a+(i.ref?.fotoId&&!regs.some(r=>r.fotoId===i.ref.fotoId)?tam[i.ref.fotoId]||0:0),0);
+  const porV={};regs.forEach(r=>fotosDe(r).forEach(f=>{const x=porV[r.vistoriaId]||(porV[r.vistoriaId]={n:0,b:0,s:new Set()});if(x.s.has(f.id))return;x.s.add(f.id);x.n++;x.b+=tam[f.id]||0}));
+  const tRef=itens.reduce((a,i)=>a+(i.ref?.fotoId&&!regs.some(r=>fotosDe(r).some(f=>f.id===i.ref.fotoId))?tam[i.ref.fotoId]||0:0),0);
   vists.sort((a,b)=>(a.data+a.criadaEm).localeCompare(b.data+b.criadaEm));
   let est='';try{const e=await navigator.storage.estimate();est=`${MB(e.usage)} usados de ${MB(e.quota)} disponíveis para o app`}catch(e){}
   $('#toast').classList.remove('on');
@@ -588,7 +618,7 @@ async function apagarVistorias(ids,manterRef){
       if(best&&!best.importada&&del.has(best.vistoriaId)){const velha=it.ref?.fotoId;
         it.ref={fotoId:best.fotoId,arquivo:null,data:best.data,vistoriador:best.vistoriador||'',conformidade:best.conformidade||null,situacao:best.situacao||[],outros:!!best.outros,descricao:best.descricao||'',vistoriaId:best.vistoriaId};
         await DB.put('itens',it);manter.add(best.fotoId);n++;if(velha&&velha!==best.fotoId)await apagarFoto(velha)}}}
-  for(const id of ids){for(const r of await DB.by('registros','vistoriaId',id)){if(r.fotoId&&!manter.has(r.fotoId))await apagarFoto(r.fotoId);await DB.del('registros',r.id)}await DB.del('vistorias',id)}
+  for(const id of ids){for(const r of await DB.by('registros','vistoriaId',id)){for(const f of fotosDe(r))if(!manter.has(f.id))await apagarFoto(f.id);await DB.del('registros',r.id)}await DB.del('vistorias',id)}
   if(!manterRef)for(const it of await DB.all('itens'))if(it.ref?.fotoId){await apagarFoto(it.ref.fotoId);delete it.ref;await DB.put('itens',it)}
   try{const e=JSON.parse(localStorage.getItem('estado')||'null');if(e?.vid&&del.has(e.vid))localStorage.removeItem('estado')}catch(e){}
   return n;

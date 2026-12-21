@@ -94,10 +94,9 @@ const REGRAS_MAPA=[
  ['acesso',/plataforma|terminal/i,['Escadaria, passeios ou rampas de acesso à plataforma','Catracas e acesso de cadeirante'],['Máquina de venda de bilhetes','Totem de informação e reclamações']],
  ['acesso',/avenida|entrada principal/i,['Passeios e rampas de acesso'],[]],
  ['escada',/rolante/i,['Escada rolante'],[]],
- ['escada',/para o hall – plataforma/i,[],[]],
  ['escada',null,['Escadaria, passeios ou rampas de acesso à plataforma'],[]],
  ['elevador',null,['Elevador'],[]],
- ['rampa',/esteira|rolante/i,['Escada rolante'],[]],
+ ['rampa',/esteira|rolante|^rampa \((esquerda|direita)\)$/i,['Escada rolante'],[]],
  ['rampa',/vão/i,[],[]],
  ['rampa',null,['Escadaria, passeios ou rampas de acesso à plataforma'],[]],
  ['wc',/^(?!.*masculino).*feminino/i,SANIT.filter(t=>t!=='Mictórios'),['Fraldário','Bebedouros','Chuveiros']],
@@ -111,6 +110,12 @@ const REGRAS_MAPA=[
  ['servico',/bicicl/i,['Bicicletário ou paraciclo'],[]],
  ['servico',/prédio|administra/i,PREDIO,[...SERVICOS,...SANIT,'Fraldário','Bebedouros','Chuveiros','Máquina de venda de bilhetes','Totem de informação e reclamações','Guichês','Catracas e acesso de cadeirante']],
 ];
+// Mesmo elemento em pisos diferentes (TERGIP): ao vistoriar um, os outros ficam com o mesmo registro
+const GRUPOS_MAPA=[
+ ...'ABCDEFGH'.split('').map((x,i)=>[`tergip-1-${1+2*i}`,`tergip-2-${44+i}`]),            // escadas plataforma ↔ hall
+ ['tergip-1-32','tergip-2-40','tergip-3-10'],['tergip-1-33','tergip-2-41'],['tergip-1-34','tergip-2-42','tergip-3-11'],['tergip-1-35','tergip-2-43','tergip-3-12'], // elevadores
+ ['tergip-2-52','tergip-3-13'],['tergip-2-53','tergip-3-14'],                           // escadas hall ↔ mezanino
+ ['tergip-2-54','tergip-3-15'],['tergip-2-55','tergip-3-16']];                          // rampas com esteira rolante
 const TIPOS_EXTRA_MAPA=['Condições gerais do ambiente de trabalho','Banheiros dos funcionários'];
 // Monta a lista de itens de um terminal com mapa: [{ponto, tipo, mapaKey}]
 function itensDoMapa(termId,ficha){
@@ -124,5 +129,7 @@ function itensDoMapa(termId,ficha){
     for(const t of tipos){if(out.some(o=>o.mapaKey===key&&o.tipo===t))continue;out.push({ponto,tipo:t,mapaKey:key});usados.add(t)}
   }
   const gerais=[...permitidos].filter(t=>!usados.has(t)&&!equipe.includes(t)).map(t=>({ponto:'Geral do terminal',tipo:t,mapaKey:null}));
+  for(const g of GRUPOS_MAPA){const its=out.filter(o=>g.includes(o.mapaKey));const tipos=[...new Set(its.map(o=>o.tipo))];
+    for(const t of tipos){const x=its.filter(o=>o.tipo===t);if(x.length>1)x.forEach(o=>o.grupo=`g-${g[0]}-${normTipo(t).replace(/[^a-z0-9]+/g,'-').slice(0,24)}`)}}
   return [...gerais,...out,...equipe.map(t=>({ponto:'Equipe',tipo:t,mapaKey:null}))];
 }
