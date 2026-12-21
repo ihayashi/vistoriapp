@@ -216,7 +216,7 @@ async function home(){
   let cards='';
   for(const v of vists){const p=await progresso(v);const ok=v.status==='concluida';
     cards+=`<div class="card" data-id="${v.id}"><div class="row"><b>${esc(L[v.localId]?.nome||'?')}</b><span class="badge ${ok?'ok':'and'}">${ok?'Concluída':'Em andamento'}</span></div>
-    <div class="muted small">${fmtData(v.data)} · Vistoriador: ${esc(v.vistoriador)}</div><div class="bar"><i style="width:${p.pct}%"></i></div>
+    <div class="muted small">${fmtData(v.data)} · Vistoriador: ${esc(v.vistoriador)}${v.exportadaEm||v.backupEm?'':' · <b style="color:var(--nao)">ainda não exportada</b>'}</div><div class="bar"><i style="width:${p.pct}%"></i></div>
     <div class="muted small">${p.feitos}/${p.total} itens avaliados · ${p.nao} não conforme(s) · ${p.fotos} foto(s)</div>
     <div class="actions"><button class="btn sm" data-a="abrir">${ok?'Abrir':'Continuar'}</button><button class="btn sm sec" data-a="exp">Exportar Excel</button><button class="btn sm ghost" data-a="mais" aria-label="Mais opções">⋯</button></div></div>`}
   app.innerHTML=`<button class="btn big" id="nova">＋ Nova vistoria</button>
@@ -227,7 +227,8 @@ async function home(){
   <button class="btn sec" id="tExpCad">Exportar cadastro com fotos (.zip)</button>
   <button class="btn sec" id="tImpCad">Importar cadastro (.zip ou Excel)</button>
   <button class="btn sec" id="tBkp">Backup completo com fotos</button>
-  <button class="btn sec" id="tRest">Restaurar backup</button></div>
+  <button class="btn sec" id="tRest">Restaurar backup</button>
+  <button class="btn ghost" id="tLimpar">Liberar espaço no celular</button></div>
   <p class="muted small pad" id="quota"></p>`;
   $('#nova').onclick=novaVistoria;
   $$('[data-id]').forEach(c=>c.onclick=async e=>{const a=e.target.dataset.a;if(!a)return;const id=c.dataset.id;
@@ -235,7 +236,7 @@ async function home(){
     if(a==='exp')exportar([id]);
     if(a==='mais')menuVistoria(id)});
   $('#tCad').onclick=()=>cadastroView();$('#tAll').onclick=async()=>exportar((await DB.all('vistorias')).map(v=>v.id));
-  $('#tExpCad').onclick=exportarCadastro;$('#tImpCad').onclick=importarCadastro;$('#tBkp').onclick=backup;$('#tRest').onclick=restaurar;
+  $('#tExpCad').onclick=exportarCadastro;$('#tImpCad').onclick=importarCadastro;$('#tBkp').onclick=backup;$('#tRest').onclick=restaurar;$('#tLimpar').onclick=liberarEspaco;
   if(navigator.storage?.estimate)navigator.storage.estimate().then(e=>{$('#quota')&&($('#quota').textContent=`Dados salvos neste aparelho: ${(e.usage/1048576).toFixed(1)} MB. Faça backup com frequência.`)});
 }
 
@@ -250,8 +251,8 @@ async function menuVistoria(id){
   $('#mSt',m).onclick=async()=>{v.status=ok?'andamento':'concluida';if(!ok)v.concluidaEm=agora();await DB.put('vistorias',v);closeModal();home()};
   $('#mEd',m).onclick=()=>{const m2=openModal(`<h3>Editar vistoria</h3><label>Data<input type="date" id="eD" value="${v.data}"></label><label>ID do vistoriador<input id="eV" value="${esc(v.vistoriador)}"></label><div class="actions"><button class="btn ghost" id="eC">Cancelar</button><button class="btn" id="eS">Salvar</button></div>`);
     $('#eC',m2).onclick=closeModal;$('#eS',m2).onclick=async()=>{v.data=$('#eD').value||v.data;v.vistoriador=$('#eV').value.trim()||v.vistoriador;await DB.put('vistorias',v);closeModal();home()}};
-  $('#mDel',m).onclick=async()=>{closeModal();if(!await confirmar('Excluir vistoria?','Os registros e as fotos desta vistoria serão apagados deste aparelho. Isso não pode ser desfeito.','Excluir',true))return;
-    for(const r of await DB.by('registros','vistoriaId',id)){await apagarFoto(r.fotoId);await DB.del('registros',r.id)}await DB.del('vistorias',id);toast('Vistoria excluída');home()};
+  $('#mDel',m).onclick=async()=>{closeModal();if(!await confirmar('Excluir vistoria?','Os registros e as fotos desta vistoria serão apagados deste aparelho (a foto mais recente de cada item fica como referência). Isso não pode ser desfeito.','Excluir',true))return;
+    await apagarVistorias([id],true);toast('Vistoria excluída');home()};
 }
 
 async function novaVistoria(){
@@ -291,7 +292,7 @@ async function itemView(vid,idx){
   <div class="prog"><div class="bar"><i style="width:${Math.round(feitos/itens.length*100)}%"></i></div><div class="row small"><span>Item <b>${idx+1}</b> de ${itens.length} · ${feitos} avaliado(s)</span><button class="link" id="lista">Ver lista ☰</button></div></div>
   <div class="card"><span class="pill">📍 ${esc(it.ponto)}</span><div class="itemtitle">${esc(it.tipo)}${it.identificacao?` <span class="muted" style="font-weight:500;font-size:17px">· ${esc(it.identificacao)}</span>`:''}</div>
    <div class="row"><span class="cat">Categoria: ${esc(it.categoria)}</span><button class="link" id="edit">Editar item</button></div></div>
-  ${prev?`<details class="card prev" ${r?.fotoId?'':'open'}><summary>${prev.importada?'Referência importada':'Vistoria anterior'} · ${fmtData(prev.data)}${prev.vistoriador?' · '+esc(prev.vistoriador):''} · <span class="c-${cls(prev.conformidade)}">${CONF[prev.conformidade]||'sem avaliação'}</span></summary>${pUrl?`<img src="${pUrl}" class="foto" alt="Foto da vistoria anterior">`:''}${sitTxt(prev)?`<p class="small"><b>Situação:</b> ${esc(sitTxt(prev))}</p>`:''}</details>`:`<p class="muted small pad">Sem foto anterior deste item.</p>`}
+  ${prev?`<details class="card prev" ${r?.fotoId?'':'open'}><summary>${prev.importada&&prev.arquivo?'Referência importada':'Vistoria anterior'} · ${fmtData(prev.data)}${prev.vistoriador?' · '+esc(prev.vistoriador):''} · <span class="c-${cls(prev.conformidade)}">${CONF[prev.conformidade]||'sem avaliação'}</span></summary>${pUrl?`<img src="${pUrl}" class="foto" alt="Foto da vistoria anterior">`:''}${sitTxt(prev)?`<p class="small"><b>Situação:</b> ${esc(sitTxt(prev))}</p>`:''}</details>`:`<p class="muted small pad">Sem foto anterior deste item.</p>`}
   <div class="card"><div class="lbl">Foto atual *</div>
    ${fUrl?`<img src="${fUrl}" class="foto" alt="Foto atual">`:`<button class="fotoph" id="cam"><span>📷</span><br>Tirar foto</button>`}
    <div class="row small"><span id="gps" class="muted">${gpsTxt(r)}</span><span style="white-space:nowrap">${fUrl?'<button class="link" id="cam2">Refazer</button> · ':''}<button class="link" id="gal">Galeria</button></span></div></div>
@@ -321,7 +322,7 @@ async function itemView(vid,idx){
   const foto=async gal=>{const posP=getPos();const f=await pickFile('image/*',!gal);if(!f)return;$('#gps').textContent='Processando foto e posição…';
     const pos=await posP,now=new Date();
     const linhas=[`${loc.nome} · ${it.ponto} · ${it.tipo}${it.identificacao?' ('+it.identificacao+')':''}`,`${now.toLocaleDateString('pt-BR')} ${now.toLocaleTimeString('pt-BR')} · ${v.vistoriador}${pos?` · ${pos.lat.toFixed(6)}, ${pos.lon.toFixed(6)} ±${Math.round(pos.acc)} m`:''}`];
-    const blob=await processarFoto(f,linhas),fid=uid();await DB.put('fotos',{id:fid,blob});
+    const blob=await processarFoto(f,linhas),fid=uid();try{await DB.put('fotos',{id:fid,blob})}catch(e){$('#gps').textContent='Foto não salva';return openModal(`<h3>Sem espaço para salvar a foto</h3><p class="small muted">O armazenamento do app está cheio. Exporte e libere espaço apagando vistorias antigas.</p><div class="actions col"><button class="btn" onclick="closeModal();liberarEspaco()">Liberar espaço</button><button class="btn ghost" onclick="closeModal()">Fechar</button></div>`)}
     const old=await DB.get('registros',v.id+'|'+it.id);if(old?.fotoId)await apagarFoto(old.fotoId);
     await salvarDesc();await salvarReg(v,it,{fotoId:fid,fotoEm:now.toISOString(),lat:pos?.lat??null,lon:pos?.lon??null,acc:pos?.acc??null});
     if(!pos)toast('Foto salva sem GPS (sinal indisponível)');itemView(vid,idx)};
@@ -498,7 +499,7 @@ async function exportar(vids){
   const base=vists.length===1?`Vistoria_${slug(L[vists[0].localId]?.nome)}_${vists[0].data}`:`Vistorias_${hoje()}`;
   zip.file(base+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx'}));
   zip.file('LEIA-ME.txt','Abra o arquivo .xlsx depois de extrair (descompactar) este .zip.\nAs colunas "Foto" e "Foto anterior" têm links para as imagens na pasta "fotos".\nMantenha o .xlsx e a pasta "fotos" juntos.\n');
-  const blob=await zip.generateAsync({type:'blob',compression:'STORE'});entregar(blob,base+'.zip','application/zip');
+  const blob=await zip.generateAsync({type:'blob',compression:'STORE'});for(const v of vists){v.exportadaEm=agora();await DB.put('vistorias',v)}entregar(blob,base+'.zip','application/zip');
 }
 const CAD_COLS=['ID item','Local','Ponto de referência','Categoria','Tipo do item','Identificação','Ordem','Ativo','Ambiente no mapa','Foto de referência','Data da referência','Vistoriador da referência','Conformidade na referência','Situação na referência','ID vistoria da referência'];
 async function exportarCadastro(){
@@ -552,11 +553,52 @@ async function importarCadastro(){
     $('#iOk').onclick=()=>{closeModal();home()};
   }catch(e){console.error(e);toast('Não foi possível ler o arquivo')}
 }
+/* ---------- liberar espaço ---------- */
+const MB=b=>b>=1073741824?(b/1073741824).toFixed(1).replace('.',',')+' GB':(b/1048576).toFixed(1).replace('.',',')+' MB';
+async function liberarEspaco(){
+  toast('Calculando espaço…',4000);
+  const [vists,locais,regs,itens,fotos]=await Promise.all([DB.all('vistorias'),DB.all('locais'),DB.all('registros'),DB.all('itens'),DB.all('fotos')]);
+  const L=mapById(locais),tam=Object.fromEntries(fotos.map(f=>[f.id,f.blob?.size||0]));
+  const usadas=new Set([...regs.map(r=>r.fotoId),...itens.map(i=>i.ref?.fotoId)].filter(Boolean));
+  const orfas=fotos.filter(f=>!usadas.has(f.id)),tOrf=orfas.reduce((a,f)=>a+tam[f.id],0);
+  const porV={};regs.forEach(r=>{if(r.fotoId){const x=porV[r.vistoriaId]||(porV[r.vistoriaId]={n:0,b:0});x.n++;x.b+=tam[r.fotoId]||0}});
+  const tRef=itens.reduce((a,i)=>a+(i.ref?.fotoId&&!regs.some(r=>r.fotoId===i.ref.fotoId)?tam[i.ref.fotoId]||0:0),0);
+  vists.sort((a,b)=>(a.data+a.criadaEm).localeCompare(b.data+b.criadaEm));
+  let est='';try{const e=await navigator.storage.estimate();est=`${MB(e.usage)} usados de ${MB(e.quota)} disponíveis para o app`}catch(e){}
+  $('#toast').classList.remove('on');
+  const m=openModal(`<h3>Liberar espaço</h3><p class="small muted">${est}</p>
+   <div class="sum"><span>Fotos das vistorias</span><b>${MB(Object.values(porV).reduce((a,x)=>a+x.b,0))}</b><span>Fotos de referência importadas</span><b>${MB(tRef)}</b><span>Arquivos sem uso</span><b>${MB(tOrf)}</b></div>
+   <div class="lbl">Escolha as vistorias para apagar deste celular</div>
+   ${vists.length?vists.map(v=>{const x=porV[v.id]||{n:0,b:0},salvo=v.exportadaEm||v.backupEm;return `<label class="li" style="cursor:pointer"><input type="checkbox" data-v="${v.id}" style="width:22px;height:22px;flex:0 0 22px"><div class="tx"><b>${esc(L[v.localId]?.nome||'?')} · ${fmtData(v.data)}</b><span class="small ${salvo?'muted':''}" ${salvo?'':'style="color:var(--nao)"'}>${x.n} foto(s) · ${MB(x.b)} · ${v.status==='concluida'?'concluída':'em andamento'} · ${salvo?'exportada em '+fmtData((v.exportadaEm||v.backupEm).slice(0,10)):'⚠ ainda não exportada'}</span></div></label>`}).join(''):'<p class="small muted">Nenhuma vistoria salva.</p>'}
+   <label class="chk"><input type="checkbox" id="lRef" checked> Manter a foto mais recente de cada item como referência para a próxima vistoria (recomendado)</label>
+   <div class="actions col"><button class="btn danger" id="lDel" disabled>Apagar vistorias selecionadas</button>${orfas.length?`<button class="btn sec" id="lOrf">Apagar arquivos sem uso (${MB(tOrf)})</button>`:''}<button class="btn ghost" id="lX">Fechar</button></div>`);
+  const sel=()=>$$('[data-v]:checked',m).map(c=>c.dataset.v);
+  $$('[data-v]',m).forEach(c=>c.onchange=()=>{const n=sel().length;$('#lDel',m).disabled=!n;$('#lDel',m).textContent=n?`Apagar ${n} vistoria(s) selecionada(s)`:'Apagar vistorias selecionadas'});
+  $('#lX',m).onclick=closeModal;
+  if($('#lOrf',m))$('#lOrf',m).onclick=async()=>{for(const f of orfas)await apagarFoto(f.id);closeModal();toast(`${orfas.length} arquivo(s) sem uso apagado(s)`);home()};
+  $('#lDel',m).onclick=async()=>{const ids=sel(),manter=$('#lRef',m).checked;const naoExp=ids.filter(id=>{const v=vists.find(x=>x.id===id);return !(v.exportadaEm||v.backupEm)}).length;
+    const b=ids.reduce((a,id)=>a+(porV[id]?.b||0),0);closeModal();
+    if(!await confirmar('Apagar vistorias deste celular?',`${ids.length} vistoria(s), cerca de ${MB(b)}.${naoExp?` <b style="color:var(--nao)">${naoExp} ainda não foi(ram) exportada(s): os dados delas serão perdidos.</b>`:''} ${manter?'A foto mais recente de cada item será mantida como referência.':'As fotos de referência também serão apagadas.'} Isso não pode ser desfeito.`,'Apagar',true))return;
+    const n=await apagarVistorias(ids,manter);toast(`${ids.length} vistoria(s) apagada(s)${n?` · ${n} foto(s) mantida(s) como referência`:''}`,3500);home()};
+}
+async function apagarVistorias(ids,manterRef){
+  const del=new Set(ids),VM=mapById(await DB.all('vistorias')),manter=new Set();let n=0;
+  if(manterRef){const afet=new Set((await DB.all('registros')).filter(r=>del.has(r.vistoriaId)).map(r=>r.itemId));
+    for(const id of afet){const it=await DB.get('itens',id);if(!it)continue;const best=await anterior(it,VFIM,VM);
+      if(best&&!best.importada&&del.has(best.vistoriaId)){const velha=it.ref?.fotoId;
+        it.ref={fotoId:best.fotoId,arquivo:null,data:best.data,vistoriador:best.vistoriador||'',conformidade:best.conformidade||null,situacao:best.situacao||[],outros:!!best.outros,descricao:best.descricao||'',vistoriaId:best.vistoriaId};
+        await DB.put('itens',it);manter.add(best.fotoId);n++;if(velha&&velha!==best.fotoId)await apagarFoto(velha)}}}
+  for(const id of ids){for(const r of await DB.by('registros','vistoriaId',id)){if(r.fotoId&&!manter.has(r.fotoId))await apagarFoto(r.fotoId);await DB.del('registros',r.id)}await DB.del('vistorias',id)}
+  if(!manterRef)for(const it of await DB.all('itens'))if(it.ref?.fotoId){await apagarFoto(it.ref.fotoId);delete it.ref;await DB.put('itens',it)}
+  try{const e=JSON.parse(localStorage.getItem('estado')||'null');if(e?.vid&&del.has(e.vid))localStorage.removeItem('estado')}catch(e){}
+  return n;
+}
+
 async function backup(){
   if(!libs())return;toast('Gerando backup…',6000);const zip=new JSZip(),dados={versao:1,geradoEm:agora()};
   for(const s of ['locais','itens','vistorias','registros','config'])dados[s]=await DB.all(s);
   zip.file('dados.json',JSON.stringify(dados));const fp=zip.folder('fotos');for(const f of await DB.all('fotos'))fp.file(f.id+'.jpg',f.blob);
-  entregar(await zip.generateAsync({type:'blob',compression:'STORE'}),`Backup_vistorias_${hoje()}.zip`,'application/zip');
+  const bz=await zip.generateAsync({type:'blob',compression:'STORE'});for(const v of await DB.all('vistorias')){v.backupEm=agora();await DB.put('vistorias',v)}await setCfg('ultimoBackup',agora());entregar(bz,`Backup_vistorias_${hoje()}.zip`,'application/zip');
 }
 async function restaurar(){
   if(!libs())return;const f=await pickFile('.zip',false);if(!f)return;
