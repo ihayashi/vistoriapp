@@ -76,6 +76,9 @@ label.chk{display:flex;gap:10px;align-items:center}label.chk input{width:22px;he
 .dot{width:12px;height:12px;border-radius:50%;flex:0 0 12px;margin-top:3px;background:#c3cccc}.dot.ok{background:var(--ok)}.dot.nao{background:var(--nao)}.dot.na{background:var(--na)}
 .op.on .dot{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--pri)}
 .seg.sm button{min-height:44px;font-size:13.5px}
+#mleg{position:fixed;left:0;right:0;z-index:4;display:flex;gap:12px;flex-wrap:wrap;justify-content:center;padding:6px 10px;background:#fff;border-bottom:1px solid var(--bd);font-size:12.5px;color:var(--mut)}
+#mleg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+#mapa{position:fixed;left:0;right:0;width:100%;border:0;background:#191314;z-index:3}
 .sum{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:15px;margin:10px 0}
 </style>
 </head>
@@ -174,6 +177,17 @@ async function semearLocais(){if(await cfg('seed-locais-v1',false))return;const 
   for(const [i,nome] of LOCAIS_SUGERIDOS.entries()){const id='loc-'+String(i+1).padStart(2,'0');if(nomes.has(normTipo(nome))||await DB.get('locais',id))continue;
     await DB.put('locais',{id,nome,ordem:i+1});await carregarFicha(id,fichaSugerida(nome),true);const l=await DB.get('locais',id);l.ordem=i+1;await DB.put('locais',l)}
   await setCfg('seed-locais-v1',true)}
+// Terminais com mapa: troca a lista da ficha por itens ligados aos ambientes do mapa (IDs fixos, iguais em todos os celulares)
+async function semearMapas(){if(await cfg('seed-mapas-v1',false))return;await garantirCats();
+  for(const [lid,term] of Object.entries(MAPA_DO_LOCAL)){const l=await DB.get('locais',lid);if(!l)continue;
+    const novos=itensDoMapa(term,l.ficha||fichaSugerida(l.nome));if(!novos.length)continue;
+    for(const it of await DB.by('itens','localId',lid)){if(it.mapaKey!==undefined)continue;const regs=await DB.by('registros','itemId',it.id);
+      if(regs.length||it.ref){it.ativo=false;await DB.put('itens',it)}else await DB.del('itens',it.id)}
+    const ps=novos.map((n,i)=>{const id=`${lid}-m${String(i+1).padStart(3,'0')}`;return DB.get('itens',id).then(ex=>ex?null:DB.put('itens',{id,localId:lid,ponto:n.ponto,tipo:n.tipo,categoria:CATALOGO_MAP[normTipo(n.tipo)]?.cat||'Outros',identificacao:'',ordem:i+1,ativo:true,mapaKey:n.mapaKey,criadoEm:agora()}))});
+    await Promise.all(ps);l.mapa=term;await DB.put('locais',l)}
+  await setCfg('seed-mapas-v1',true)}
+const termoDo=l=>l?.mapa||MAPA_DO_LOCAL[l?.id]||null;
+const nomeAmb=(term,key)=>{const a=AMBIENTES[term]?.ambientes.find(x=>x[0]===key);if(!a)return '';const M=AMBIENTES[term];return (M.multi?M.pisos[a[1]]+' · ':'')+a[3]};
 const ordLocais=a=>a.sort((x,y)=>(x.ordem||999)-(y.ordem||999)||x.nome.localeCompare(y.nome));
 const rotulo=l=>l.ordem?`${l.ordem}. ${l.nome}`:l.nome;
 function fichaBtns(){return Object.keys(FICHAS).map(k=>`<button class="btn sec" data-ficha="${k}">Ficha padrão: ${k}</button>`).join('')}
@@ -217,7 +231,7 @@ async function home(){
   <p class="muted small pad" id="quota"></p>`;
   $('#nova').onclick=novaVistoria;
   $$('[data-id]').forEach(c=>c.onclick=async e=>{const a=e.target.dataset.a;if(!a)return;const id=c.dataset.id;
-    if(a==='abrir'){const p=await progresso(await DB.get('vistorias',id));const ativos=p.lista.filter(i=>i.ativo!==false);const k=ativos.findIndex(i=>!p.rm[i.id]?.conformidade);itemView(id,k<0?0:k)}
+    if(a==='abrir'){const p=await progresso(await DB.get('vistorias',id));const ativos=p.lista.filter(i=>i.ativo!==false);const k=ativos.findIndex(i=>!p.rm[i.id]?.conformidade);const lc=await DB.get('locais',(await DB.get('vistorias',id)).localId);if(termoDo(lc))mapaView(id);else itemView(id,k<0?0:k)}
     if(a==='exp')exportar([id]);
     if(a==='mais')menuVistoria(id)});
   $('#tCad').onclick=()=>cadastroView();$('#tAll').onclick=async()=>exportar((await DB.all('vistorias')).map(v=>v.id));
@@ -255,14 +269,14 @@ async function novaVistoria(){
   $('#nS',m).onclick=async()=>{let lid=sel.value;const vis=$('#nV',m).value.trim(),d=$('#nD',m).value;
     if(lid==='__novo'){const nome=$('#nNome',m).value.trim();if(!nome)return toast('Informe o nome do local');lid=uid();await DB.put('locais',{id:lid,nome});const fi=$('#nF',m).value;if(fi)await carregarFicha(lid,fi)}
     if(!vis)return toast('Informe o ID do vistoriador');if(!d)return toast('Informe a data');
-    await setCfg('vistoriador',vis);const v={id:uid(),localId:lid,data:d,vistoriador:vis,status:'andamento',criadaEm:agora()};await DB.put('vistorias',v);closeModal();itemView(v.id,0)};
+    await setCfg('vistoriador',vis);const v={id:uid(),localId:lid,data:d,vistoriador:vis,status:'andamento',criadaEm:agora()};await DB.put('vistorias',v);closeModal();if(termoDo(await DB.get('locais',lid)))mapaView(v.id);else itemView(v.id,0)};
 }
 
-let descTimer=null;
+let descTimer=null,FILTRO=null;
 async function itemView(vid,idx){
   const v=await DB.get('vistorias',vid);if(!v)return home();
   const loc=await DB.get('locais',v.localId);const itens=await itensDoLocal(v.localId);
-  S={view:'item',vid,idx};salvarEstado();
+  S={view:'item',vid,idx,f:FILTRO};salvarEstado();const term=termoDo(loc);
   setTop(loc.nome,`${fmtData(v.data)} · ${v.vistoriador}`,()=>home());
   if(!itens.length){app.innerHTML=`<div class="empty"><b>Este local ainda não tem itens cadastrados.</b><br>Cadastre os itens na ordem do seu percurso. Cada item fica ligado a um ponto de referência (ex.: Catraca, Plataforma A).<br><br><div class="actions col">${fichaBtns()}<button class="btn" id="add1">＋ Adicionar primeiro item</button></div></div>`;
     bottom('');$('#add1').onclick=()=>editarItem(null,{localId:v.localId,onSave:()=>itemView(vid,0)});
@@ -289,8 +303,11 @@ async function itemView(vid,idx){
    :`<div class="lbl">Conformidade *</div><div class="seg">${segBtns}</div>
    <div class="lbl">Descrição${r?.conformidade==='Não'?' *':''}</div>
    <textarea id="desc" rows="3" placeholder="${r?.conformidade==='Não'?'Descreva a inconformidade':'Observações (opcional)'}">${esc(r?.descricao||'')}</textarea></div>`}`;
-  const ult=idx===itens.length-1;
-  bottom(`<button class="btn ghost n" id="bP" ${idx===0?'disabled':''} aria-label="Anterior">◀</button><button class="btn sec" id="bA">＋ Item aqui</button><button class="btn" id="bN">${ult?'Concluir ✓':'Próximo ▶'}</button>`);
+  const fl=FILTRO&&FILTRO.vid===vid&&it.mapaKey===FILTRO.key?itens.map((x,i)=>x.mapaKey===FILTRO.key?i:-1).filter(i=>i>=0):null;if(!fl)FILTRO=null;
+  const pos=fl?fl.indexOf(idx):-1,ant=fl?(pos>0?fl[pos-1]:null):(idx>0?idx-1:null),prox=fl?(pos<fl.length-1?fl[pos+1]:null):(idx<itens.length-1?idx+1:null),ult=prox==null;
+  if(fl)$('.prog .row span').innerHTML=`Item <b>${pos+1}</b> de ${fl.length} em <b>${esc(FILTRO.nome)}</b>`;
+  if(term)$('#lista').outerHTML='<span><button class="link" id="mapaB">🗺 Mapa</button> · <button class="link" id="lista">Lista ☰</button></span>';
+  bottom(`<button class="btn ghost n" id="bP" ${ant==null?'disabled':''} aria-label="Anterior">◀</button><button class="btn sec" id="bA">＋ Item aqui</button><button class="btn" id="bN">${ult?(fl?'Voltar ao mapa 🗺':'Concluir ✓'):'Próximo ▶'}</button>`);
   const salvarDesc=async()=>{clearTimeout(descTimer);const t=$('#desc');if(!t)return;const cur=await DB.get('registros',v.id+'|'+it.id);if((cur?.descricao||'')!==t.value)await salvarReg(v,it,{descricao:t.value})};
   if($('#desc'))$('#desc').oninput=()=>{clearTimeout(descTimer);descTimer=setTimeout(salvarDesc,400)};
   $$('.seg button').forEach(b=>b.onclick=async()=>{await salvarDesc();const c=b.dataset.c;const cur=await DB.get('registros',v.id+'|'+it.id);await salvarReg(v,it,{conformidade:cur?.conformidade===c?null:c,confManual:!!cat});itemView(vid,idx)});
@@ -310,14 +327,15 @@ async function itemView(vid,idx){
     if(!pos)toast('Foto salva sem GPS (sinal indisponível)');itemView(vid,idx)};
   if($('#cam'))$('#cam').onclick=()=>foto(false);if($('#cam2'))$('#cam2').onclick=()=>foto(false);$('#gal').onclick=()=>foto(true);
   $('#edit').onclick=async()=>{await salvarDesc();editarItem(it,{onSave:async()=>{const l=await itensDoLocal(v.localId);const k=l.findIndex(x=>x.id===it.id);itemView(vid,k<0?Math.min(idx,l.length-1):k)}})};
-  $('#lista').onclick=async()=>{await salvarDesc();listaView(vid)};
-  $('#bP').onclick=async()=>{await salvarDesc();itemView(vid,idx-1)};
-  $('#bA').onclick=async()=>{await salvarDesc();editarItem(null,{localId:v.localId,depoisDe:it,pontoSugerido:it.ponto,onSave:async n=>{const l=await itensDoLocal(v.localId);itemView(vid,l.findIndex(x=>x.id===n.id))}})};
+  $('#lista').onclick=async()=>{await salvarDesc();FILTRO=null;listaView(vid)};
+  $('#bP').onclick=async()=>{await salvarDesc();if(ant!=null)itemView(vid,ant)};
+  if($('#mapaB'))$('#mapaB').onclick=async()=>{await salvarDesc();mapaView(vid,it.mapaKey)};
+  $('#bA').onclick=async()=>{await salvarDesc();editarItem(null,{localId:v.localId,depoisDe:it,pontoSugerido:it.ponto,mapaKey:it.mapaKey,onSave:async n=>{const l=await itensDoLocal(v.localId);itemView(vid,l.findIndex(x=>x.id===n.id))}})};
   $('#bN').onclick=async()=>{await salvarDesc();const cur=await DB.get('registros',v.id+'|'+it.id);
     if(!cur?.conformidade||!cur?.fotoId)toast(!cur?.conformidade&&!cur?.fotoId?'Item ficou sem foto e sem conformidade':!cur?.fotoId?'Item ficou sem foto':'Item ficou sem conformidade');
     else if(cur.outros&&!cur.descricao?.trim())toast('Descreva a situação em "Outros"');
     else if(cur.conformidade==='Não'&&!cur.descricao?.trim()&&!cur.situacao?.length)toast('Não conformidade sem descrição');
-    if(ult)concluir(vid);else itemView(vid,idx+1)};
+    if(prox!=null)itemView(vid,prox);else if(fl)mapaView(vid,it.mapaKey);else concluir(vid)};
   window.scrollTo(0,0);
 }
 
@@ -335,12 +353,12 @@ async function mover(lista,i,d){const j=i+d;if(j<0||j>=lista.length)return;const
 async function listaView(vid){
   const v=await DB.get('vistorias',vid),loc=await DB.get('locais',v.localId),itens=await itensDoLocal(v.localId);
   const rm=Object.fromEntries((await DB.by('registros','vistoriaId',vid)).map(r=>[r.itemId,r]));
-  S={view:'lista',vid,idx:S.idx||0};salvarEstado();setTop(loc.nome,'Lista de itens · toque para abrir',()=>itemView(vid,0));
+  S={view:'lista',vid,idx:S.idx||0};salvarEstado();FILTRO=null;setTop(loc.nome,'Lista de itens · toque para abrir',()=>termoDo(loc)?mapaView(vid):itemView(vid,0));
   const pend=itens.findIndex(i=>!rm[i.id]?.conformidade);
   app.innerHTML=`<div class="actions"><button class="btn sec sm" id="lP" ${pend<0?'disabled':''}>Ir ao próximo pendente</button><button class="btn sec sm" id="lAdd">＋ Novo item no fim</button></div>${rowsHtml(itens,rm,'vist')}`;
-  bottom(`<button class="btn ghost" id="lV">Voltar ao item</button><button class="btn" id="lC">Concluir vistoria</button>`);
+  bottom(`<button class="btn ghost" id="lV">${termoDo(loc)?'🗺 Mapa':'Voltar ao item'}</button><button class="btn" id="lC">Concluir vistoria</button>`);
   $$('.li').forEach(el=>el.onclick=async e=>{const i=+el.dataset.i;const mv=e.target.dataset.mv;if(mv){e.stopPropagation();await mover(itens,i,+mv);return listaView(vid)}itemView(vid,i)});
-  $('#lP').onclick=()=>itemView(vid,pend);$('#lV').onclick=()=>itemView(vid,S.idx||0);$('#lC').onclick=()=>concluir(vid);
+  $('#lP').onclick=()=>itemView(vid,pend);$('#lV').onclick=()=>termoDo(loc)?mapaView(vid):itemView(vid,S.idx||0);$('#lC').onclick=()=>concluir(vid);
   $('#lAdd').onclick=()=>editarItem(null,{localId:v.localId,depoisDe:itens[itens.length-1]||null,pontoSugerido:itens[itens.length-1]?.ponto,onSave:async n=>{const l=await itensDoLocal(v.localId);itemView(vid,l.findIndex(x=>x.id===n.id))}});
 }
 
@@ -355,12 +373,52 @@ async function concluir(vid){
     $('#cE',m2).onclick=()=>{closeModal();home();exportar([vid])};$('#cH',m2).onclick=()=>{closeModal();home()}};
 }
 
+/* ---------- mapa do terminal ---------- */
+const PISO_MAPA={};let MAPA_VID=null,MAPA_FOCO=null;
+async function statusMapa(vid){const v=await DB.get('vistorias',vid),itens=await itensDoLocal(v.localId),rm=Object.fromEntries((await DB.by('registros','vistoriaId',vid)).map(r=>[r.itemId,r])),st={};
+  const g={};itens.forEach(i=>{if(i.mapaKey)(g[i.mapaKey]=g[i.mapaKey]||[]).push(rm[i.id]?.conformidade||null)});
+  for(const [k,cs] of Object.entries(g)){const f=cs.filter(Boolean);st[k]=cs.includes('Não')?'nao':!f.length?'pend':f.length===cs.length?'ok':'parc'}return st}
+async function enviarStatus(){const f=$('#mapa');if(!f||!MAPA_VID)return;const w=f.contentWindow;w?.postMessage({tipo:'vistoria-status',st:await statusMapa(MAPA_VID)},'*');if(MAPA_FOCO){w?.postMessage({tipo:'vistoria-foco',key:MAPA_FOCO},'*');MAPA_FOCO=null}}
+addEventListener('message',e=>{const d=e.data;if(!d||!MAPA_VID||S.view!=='mapa')return;
+  if(d.tipo==='vistoria-pronto')enviarStatus();
+  if(d.tipo==='vistoria-local'){PISO_MAPA[d.term]=d.floor;abrirAmbiente(MAPA_VID,d.key)}});
+async function mapaView(vid,focoKey){
+  const v=await DB.get('vistorias',vid);if(!v)return home();const loc=await DB.get('locais',v.localId),term=termoDo(loc);if(!term)return itemView(vid,0);
+  S={view:'mapa',vid};salvarEstado();FILTRO=null;MAPA_VID=vid;MAPA_FOCO=focoKey||null;
+  if(focoKey){const a=AMBIENTES[term].ambientes.find(x=>x[0]===focoKey);if(a)PISO_MAPA[term]=a[1]}
+  const p=await progresso(v);
+  setTop(loc.nome,`${fmtData(v.data)} · ${p.feitos}/${p.total} itens · toque num ambiente`,()=>home());
+  const piso=AMBIENTES[term].multi&&PISO_MAPA[term]?`-piso-${PISO_MAPA[term]}`:'';
+  app.innerHTML=`<div id="mleg"><span><i style="background:#c9d7ef;border:1.5px dashed #0b57d0"></i>A fazer</span><span><i style="background:#f5b800"></i>Iniciado</span><span><i style="background:#1e7b45"></i>OK</span><span><i style="background:#c0392b"></i>Não conforme</span></div><iframe id="mapa" title="Mapa do terminal" src="mapas.html?app=1#${term}${piso}"></iframe>`;
+  bottom(`<button class="btn ghost" id="mL">Lista ☰</button><button class="btn sec" id="mG">Geral e equipe</button><button class="btn" id="mC">Concluir</button>`);
+  const pos=()=>{const h=$('header').offsetHeight,lg=$('#mleg'),f=$('#mapa');if(!lg||!f)return;lg.style.top=h+'px';f.style.top=(h+lg.offsetHeight)+'px';f.style.height=(innerHeight-h-lg.offsetHeight-$('#bb').offsetHeight)+'px'};
+  pos();onresize=()=>{if(S.view==='mapa')pos()};$('#mapa').onload=()=>enviarStatus();
+  $('#mL').onclick=()=>listaView(vid);$('#mG').onclick=()=>abrirAmbiente(vid,null);$('#mC').onclick=()=>concluir(vid);
+}
+async function abrirAmbiente(vid,key){
+  const v=await DB.get('vistorias',vid),loc=await DB.get('locais',v.localId),term=termoDo(loc),itens=await itensDoLocal(v.localId);
+  const rm=Object.fromEntries((await DB.by('registros','vistoriaId',vid)).map(r=>[r.itemId,r]));
+  const nome=key?nomeAmb(term,key):'Geral do terminal e equipe',lista=itens.map((it,i)=>({it,i})).filter(x=>(x.it.mapaKey||null)===key);
+  const feitos=lista.filter(x=>rm[x.it.id]?.conformidade).length,pend=lista.find(x=>!rm[x.it.id]?.conformidade);
+  let h='',ult=null;lista.forEach(({it,i})=>{if(!key&&it.ponto!==ult){h+=`<div class="grp">${esc(it.ponto)}</div>`;ult=it.ponto}const r=rm[it.id],c=r?.conformidade;
+    h+=`<div class="li" data-i="${i}"><div class="st ${cls(c)}">${c==='Sim'?'✓':c==='Não'?'✗':c==='N/A'?'–':''}</div><div class="tx"><b>${esc(it.tipo)}${it.identificacao?' · '+esc(it.identificacao):''}</b><span class="small muted">${esc(it.categoria)}${r?.fotoId?' · 📷':''}</span></div></div>`});
+  const m=openModal(`<h3>${esc(nome)}</h3><p class="small muted">${lista.length?`${feitos} de ${lista.length} itens avaliados`:'Nenhum item de vistoria neste ambiente.'}</p>
+   ${lista.length?`<div class="actions col"><button class="btn" id="aIr">${pend?(feitos?'Continuar neste ambiente':'Começar neste ambiente'):'Revisar itens'}</button></div>`:''}
+   <div>${h}</div><div class="actions"><button class="btn ghost" id="aX">Fechar</button><button class="btn sec" id="aN">＋ Novo item aqui</button></div>`);
+  const ir=i=>{closeModal();FILTRO=key?{vid,key,nome}:null;itemView(vid,i)};
+  $$('.li',m).forEach(el=>el.onclick=()=>ir(+el.dataset.i));if($('#aIr',m))$('#aIr',m).onclick=()=>ir((pend||lista[0]).i);
+  $('#aX',m).onclick=closeModal;
+  $('#aN',m).onclick=()=>{const last=lista[lista.length-1]?.it;editarItem(null,{localId:v.localId,depoisDe:last||null,pontoSugerido:key?nome:'Geral do terminal',mapaKey:key,onSave:async n=>{const l=await itensDoLocal(v.localId);FILTRO=key?{vid,key,nome}:null;itemView(vid,l.findIndex(x=>x.id===n.id))}})};
+}
+
 async function editarItem(item,ctx={}){
   const localId=item?item.localId:ctx.localId,todos=await itensDoLocal(localId,true),all=await DB.all('itens');
   const pontos=[...new Set(todos.map(i=>i.ponto).filter(Boolean))],tipos=[...new Set([...CATALOGO.map(c=>c.tipo),...all.map(i=>i.tipo).filter(Boolean)])];
   let cats=await cfg('categorias',CATS_DEF);if(item?.categoria&&!cats.includes(item.categoria))cats=[...cats,item.categoria];
   const aprend={};all.forEach(i=>{if(i.tipo)aprend[i.tipo.toLowerCase().trim()]=i.categoria});
+  const lc=await DB.get('locais',localId),term=termoDo(lc),mk=item?item.mapaKey:ctx.mapaKey;
   const m=openModal(`<h3>${item?'Editar item':'Novo item'}</h3>
+   ${term?`<label>Ambiente no mapa<select id="fM"><option value="">Nenhum (geral / equipe)</option>${AMBIENTES[term].ambientes.map(a=>`<option value="${a[0]}" ${a[0]===mk?'selected':''}>${esc(nomeAmb(term,a[0]))}</option>`).join('')}</select></label>`:''}
    <label>Ponto de referência / posição *<input id="fP" list="dlP" value="${esc(item?.ponto||ctx.pontoSugerido||'')}" placeholder="Ex.: Catraca, Plataforma A"></label><datalist id="dlP">${pontos.map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
    <label>Tipo do item *<input id="fT" list="dlT" value="${esc(item?.tipo||'')}" placeholder="Ex.: Extintor"></label><datalist id="dlT">${tipos.map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
    <label>Categoria *<select id="fC"><option value="">Selecione…</option>${cats.map(c=>`<option ${item?.categoria===c?'selected':''}>${esc(c)}</option>`).join('')}<option value="__nova">＋ Nova categoria…</option></select></label>
@@ -373,12 +431,13 @@ async function editarItem(item,ctx={}){
   const hint=()=>{const c=CATALOGO_MAP[normTipo($('#fT',m).value)];$('#fH',m).textContent=c?`✓ Tipo da ficha padrão: ${c.ops.length} situações prontas para escolher.`:'Tipo livre: a avaliação será Conforme / Não conforme / N/A com comentário.'};hint();
   $('#fT',m).addEventListener('input',hint);
   $('#fT',m).oninput=e=>{if(manual)return;const t=e.target.value.toLowerCase().trim();const c=CATALOGO_MAP[normTipo(t)]?.cat||aprend[t]||TIPO_CAT[t];if(c){if(![...sc.options].some(o=>o.value===c)){const o=document.createElement('option');o.textContent=c;sc.insertBefore(o,sc.lastElementChild)}sc.value=c}};
+  if($('#fM',m))$('#fM',m).onchange=e=>{const fp=$('#fP',m),antigo=nomeAmb(term,mk);if(e.target.value&&(!fp.value.trim()||fp.value===antigo||fp.value===ctx.pontoSugerido))fp.value=nomeAmb(term,e.target.value)};
   $('#fX',m).onclick=closeModal;
-  $('#fS',m).onclick=async()=>{const ponto=$('#fP',m).value.trim(),tipo=$('#fT',m).value.trim(),categoria=sc.value;
+  $('#fS',m).onclick=async()=>{const mapaKey=$('#fM',m)?($('#fM',m).value||null):(item?.mapaKey??null);const ponto=$('#fP',m).value.trim(),tipo=$('#fT',m).value.trim(),categoria=sc.value;
     if(!ponto)return toast('Informe o ponto de referência');if(!tipo)return toast('Informe o tipo do item');if(!categoria||categoria==='__nova')return toast('Escolha a categoria');
-    let o;if(item){o={...item,ponto,tipo,categoria,identificacao:$('#fI',m).value.trim(),ativo:$('#fA',m).checked}}
+    let o;if(item){o={...item,ponto,tipo,categoria,identificacao:$('#fI',m).value.trim(),ativo:$('#fA',m).checked,mapaKey}}
     else{let ordem;if(ctx.depoisDe){const k=todos.findIndex(i=>i.id===ctx.depoisDe.id),prox=todos[k+1];ordem=prox?(ctx.depoisDe.ordem+prox.ordem)/2:ctx.depoisDe.ordem+1}else ordem=todos.length?todos[todos.length-1].ordem+1:1;
-      o={id:uid(),localId,ponto,tipo,categoria,identificacao:$('#fI',m).value.trim(),ordem,ativo:true,criadoEm:agora()}}
+      o={id:uid(),localId,ponto,tipo,categoria,identificacao:$('#fI',m).value.trim(),ordem,ativo:true,mapaKey,criadoEm:agora()}}
     await DB.put('itens',o);closeModal();toast('Item salvo');ctx.onSave&&ctx.onSave(o)};
 }
 
@@ -441,14 +500,14 @@ async function exportar(vids){
   zip.file('LEIA-ME.txt','Abra o arquivo .xlsx depois de extrair (descompactar) este .zip.\nAs colunas "Foto" e "Foto anterior" têm links para as imagens na pasta "fotos".\nMantenha o .xlsx e a pasta "fotos" juntos.\n');
   const blob=await zip.generateAsync({type:'blob',compression:'STORE'});entregar(blob,base+'.zip','application/zip');
 }
-const CAD_COLS=['ID item','Local','Ponto de referência','Categoria','Tipo do item','Identificação','Ordem','Ativo','Foto de referência','Data da referência','Vistoriador da referência','Conformidade na referência','Situação na referência','ID vistoria da referência'];
+const CAD_COLS=['ID item','Local','Ponto de referência','Categoria','Tipo do item','Identificação','Ordem','Ativo','Ambiente no mapa','Foto de referência','Data da referência','Vistoriador da referência','Conformidade na referência','Situação na referência','ID vistoria da referência'];
 async function exportarCadastro(){
   if(!libs())return;toast('Gerando cadastro com fotos…',6000);
   const L=mapById(await DB.all('locais')),VM=mapById(await DB.all('vistorias')),itens=(await DB.all('itens')).sort((a,b)=>(L[a.localId]?.nome||'').localeCompare(L[b.localId]?.nome||'')||a.ordem-b.ordem);
   const zip=new JSZip(),pasta=zip.folder('fotos'),rows=[];let nf=0;
   for(const i of itens){const ref=await anterior(i,VFIM,VM);let nome='';
     if(ref){nome=`${ref.data}_${slug(L[i.localId]?.nome)}_${slug(i.ponto)}_${slug(i.tipo)}_${ref.fotoId.slice(-5)}.jpg`;const f=await DB.get('fotos',ref.fotoId);if(f){pasta.file(nome,f.blob);nf++}else nome=''}
-    rows.push({'ID item':i.id,'Local':L[i.localId]?.nome||'','Ponto de referência':i.ponto,'Categoria':i.categoria,'Tipo do item':i.tipo,'Identificação':i.identificacao||'','Ordem':i.ordem,'Ativo':i.ativo===false?'Não':'Sim',
+    rows.push({'ID item':i.id,'Local':L[i.localId]?.nome||'','Ponto de referência':i.ponto,'Categoria':i.categoria,'Tipo do item':i.tipo,'Identificação':i.identificacao||'','Ordem':i.ordem,'Ativo':i.ativo===false?'Não':'Sim','Ambiente no mapa':i.mapaKey||'',
       'Foto de referência':nome,'Data da referência':nome?ref.data:'','Vistoriador da referência':nome?ref.vistoriador||'':'','Conformidade na referência':nome?ref.conformidade||'':'','Situação na referência':nome?sitTxt(ref):'','ID vistoria da referência':nome?ref.vistoriaId||'':''})}
   if(!rows.length)rows.push({'ID item':'','Local':'Terminal Exemplo','Ponto de referência':'Área externa','Categoria':'Segurança','Tipo do item':'Extintor','Identificação':'Extintor 01','Ordem':1,'Ativo':'Sim'});
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,folha(rows,CAD_COLS,{'Local':22,'Ponto de referência':24,'Tipo do item':22,'Identificação':20,'ID item':14,'Foto de referência':45,'Situação na referência':45}),'Itens');
@@ -479,7 +538,7 @@ async function importarCadastro(){
       const id=String(r['ID item']||'').trim(),ex=id?await DB.get('itens',id):null,lst=await itensDoLocal(l.id,true);
       const cat=String(r['Categoria']||'').trim()||CATALOGO_MAP[normTipo(tipo)]?.cat||TIPO_CAT[tipo.toLowerCase()]||'Outros';if(!cats.includes(cat))cats.push(cat);
       const o={...(ex||{id:id||uid(),criadoEm:agora()}),localId:l.id,ponto:String(r['Ponto de referência']||'').trim()||'Sem referência',categoria:cat,tipo,identificacao:String(r['Identificação']||'').trim(),
-        ordem:r['Ordem']!==''&&!isNaN(+r['Ordem'])?+r['Ordem']:(ex?.ordem??(lst.length?lst[lst.length-1].ordem+1:1)),ativo:String(r['Ativo']||'Sim').toLowerCase().startsWith('n')?false:true};
+        ordem:r['Ordem']!==''&&!isNaN(+r['Ordem'])?+r['Ordem']:(ex?.ordem??(lst.length?lst[lst.length-1].ordem+1:1)),ativo:String(r['Ativo']||'Sim').toLowerCase().startsWith('n')?false:true};if('Ambiente no mapa' in r)o.mapaKey=String(r['Ambiente no mapa']||'').trim()||null;
       // foto de referência
       const arq=String(r['Foto de referência']||'').trim().split(/[\\/]/).pop(),vref=String(r['ID vistoria da referência']||'').trim();
       if(arq&&!(vref&&VM[vref])&&o.ref?.arquivo!==arq){const e=fotos[arq]||Object.entries(fotos).find(([k])=>k.toLowerCase()===arq.toLowerCase())?.[1];
@@ -515,11 +574,12 @@ async function carregarExemplo(){
 /* ---------- início ---------- */
 (async()=>{
   try{await DB.open()}catch(e){app.innerHTML='<div class="empty">Este navegador não permite salvar dados. Abra o app no Chrome (Android) ou Safari (iPhone).</div>';return}
-  navigator.storage?.persist?.();await garantirCats();await semearLocais();
+  navigator.storage?.persist?.();await garantirCats();await semearLocais();await semearMapas();
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
   let e=null;try{e=JSON.parse(localStorage.getItem('estado')||'null')}catch(x){}
-  if(e?.view==='item'&&e.vid&&await DB.get('vistorias',e.vid))itemView(e.vid,e.idx||0);
+  if(e?.view==='item'&&e.vid&&await DB.get('vistorias',e.vid)){FILTRO=e.f||null;itemView(e.vid,e.idx||0)}
   else if(e?.view==='lista'&&e.vid&&await DB.get('vistorias',e.vid))listaView(e.vid);
+  else if(e?.view==='mapa'&&e.vid&&await DB.get('vistorias',e.vid))mapaView(e.vid);
   else home();
 })();
 </script>

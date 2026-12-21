@@ -19,6 +19,7 @@ App web instalável (PWA) para vistorias de terminais e estações. Funciona **s
   - aba *Registros*: todos os itens, inclusive os pendentes, com a coluna *Situação encontrada* (situações padrão marcadas e o texto de "Outros");
   - aba *Resumo por categoria*: % de conformidade;
   - as colunas *Foto* e *Foto anterior* têm links para as imagens.
+- **Mapas dos terminais** (Morro Alto, Justinópolis, São Benedito, Ibirité, Sarzedo e TERGIP): a vistoria abre no mapa. Toque num ambiente (plataforma, acesso, sanitário, prédio…) para ver os itens a vistoriar ali e percorrê-los em sequência; ao terminar, o app volta ao mapa. Cores: azul tracejado = a fazer, amarelo = iniciado, verde = ok, vermelho = não conformidade. Itens sem lugar no mapa ficam em "Geral e equipe". Os itens desses terminais são montados a partir das fichas SEINFRA, repetidos por ambiente (ex.: cada plataforma tem piso, lixeiras, bancos, iluminação, sinalização, vigas/teto, monitores e extintor). As regras ficam em `catalogo.js` (`REGRAS_MAPA`) e o mapa em `mapas.html`.
 - **Cadastro com fotos de referência**: "Exportar cadastro com fotos" gera um .zip com a planilha dos itens (ID item, Local, Ponto de referência, Categoria, Tipo do item, Identificação, Ordem, Ativo) e a foto mais recente de cada item, com data, vistoriador, conformidade e situação. Em outro celular, "Importar cadastro" com esse .zip traz os itens e as fotos: na vistoria seguinte, cada item mostra a "Referência importada" para o vistoriador achar o lugar.
 - Se editar a planilha no computador, mantenha o .xlsx e a pasta `fotos` juntos e compacte de novo em .zip. Também dá para importar só a planilha (os itens são atualizados e as fotos já importadas continuam) ou selecionar a planilha junto com as fotos.
 - Os itens mantêm o mesmo ID em todos os aparelhos, então as vistorias feitas em celulares diferentes continuam ligadas ao mesmo item.
@@ -47,4 +48,4 @@ Abra o app uma vez com internet. Depois disso ele funciona offline. Na primeira 
 
 - Os dados ficam **só no aparelho**. Faça **backup** com frequência e não limpe os dados do navegador.
 - No iPhone, o Safari pode apagar dados de sites não usados por várias semanas. Instale o app na Tela de Início e faça backups.
-- Para publicar uma nova versão do app, altere o número em `CACHE='vistoria-v5'` no `sw.js` (ex.: `v6`). Os celulares atualizam na abertura seguinte com internet.
+- Para publicar uma nova versão do app, altere o número em `CACHE='vistoria-v6'` no `sw.js` (ex.: `v7`). Os celulares atualizam na abertura seguinte com internet.
