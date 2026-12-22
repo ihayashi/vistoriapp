@@ -51,4 +51,4 @@ Abra o app uma vez com internet. Depois disso ele funciona offline. Na primeira 
 - Os dados ficam **só no aparelho**. Faça **backup** com frequência e não limpe os dados do navegador.
 - **Liberar espaço no celular** (tela inicial → Ferramentas): mostra quanto ocupam as fotos e permite apagar vistorias escolhidas. Por padrão, a foto mais recente de cada item é mantida como referência para a próxima vistoria. Vistorias ainda não exportadas aparecem em vermelho e o app avisa antes de apagar. Também apaga arquivos sem uso. Se o armazenamento encher durante uma foto, o app avisa e abre essa ferramenta.
 - No iPhone, o Safari pode apagar dados de sites não usados por várias semanas. Instale o app na Tela de Início e faça backups.
-- Para publicar uma nova versão do app, altere o número em `CACHE='vistoria-v9'` no `sw.js` (ex.: `v10`). Os celulares atualizam na abertura seguinte com internet.
+- Para publicar uma nova versão do app, altere o número em `CACHE='vistoria-v10'` no `sw.js` (ex.: `v11`). Os celulares atualizam na abertura seguinte com internet.

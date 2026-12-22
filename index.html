@@ -214,17 +214,20 @@ const rotulo=l=>l.ordem?`${l.ordem}. ${l.nome}`:l.nome;
 function fichaBtns(){return Object.keys(FICHAS).map(k=>`<button class="btn sec" data-ficha="${k}">Ficha padrão: ${k}</button>`).join('')}
 
 /* ---------- GPS e foto ---------- */
+let gpsAquecido=false;function aquecerGPS(){if(gpsAquecido)return;gpsAquecido=true;getPos()}
 function getPos(){return new Promise(res=>{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy}),()=>res(null),{enableHighAccuracy:true,timeout:15000,maximumAge:30000})})}
 function gpsTxt(r){return r&&r.lat!=null?`📍 ${r.lat.toFixed(5)}, ${r.lon.toFixed(5)} · ±${Math.round(r.acc)} m`:'📍 Posição GPS é capturada junto com a foto'}
-function carregarImg(file){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(file)})}
+function carregarImg(file){return new Promise((res,rej)=>{const i=new Image(),u=URL.createObjectURL(file);i.onload=()=>{URL.revokeObjectURL(u);res(i)};i.onerror=e=>{URL.revokeObjectURL(u);rej(e)};i.src=u})}
+// Decodifica com <img>, que respeita a orientação (EXIF) das fotos do iPhone e do Android; createImageBitmap só como reserva
 async function processarFoto(file,linhas){
-  let img;try{img=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){img=await carregarImg(file)}
+  let img;try{img=await carregarImg(file)}catch(e){img=await createImageBitmap(file)}
   const W=img.width||img.naturalWidth,H=img.height||img.naturalHeight,sc=Math.min(1,1600/Math.max(W,H));
   const w=Math.round(W*sc),h=Math.round(H*sc),c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(img,0,0,w,h);
   const fs=Math.max(14,Math.round(w/48)),pad=Math.round(fs*.6),lh=Math.round(fs*1.3),bh=linhas.length*lh+pad*2;
   g.fillStyle='rgba(0,0,0,.6)';g.fillRect(0,h-bh,w,bh);g.fillStyle='#fff';g.font=`600 ${fs}px system-ui,sans-serif`;g.textBaseline='top';
   linhas.forEach((t,i)=>g.fillText(t,pad,h-bh+pad+i*lh,w-pad*2));
-  return new Promise(r=>c.toBlob(r,'image/jpeg',.82));
+  img.close?.();
+  return new Promise((r,j)=>c.toBlob(b=>b?r(b):j(new Error('foto')),'image/jpeg',.82));
 }
 
 /* ---------- telas ---------- */
@@ -298,7 +301,7 @@ let descTimer=null,FILTRO=null;const MAXF=8;
 async function itemView(vid,idx){
   const v=await DB.get('vistorias',vid);if(!v)return home();
   const loc=await DB.get('locais',v.localId);const itens=await itensDoLocal(v.localId);
-  S={view:'item',vid,idx,f:FILTRO};salvarEstado();const term=termoDo(loc);
+  S={view:'item',vid,idx,f:FILTRO};salvarEstado();aquecerGPS();const term=termoDo(loc);
   setTop(loc.nome,`${fmtData(v.data)} · ${v.vistoriador}`,()=>home());
   if(!itens.length){app.innerHTML=`<div class="empty"><b>Este local ainda não tem itens cadastrados.</b><br>Cadastre os itens na ordem do seu percurso. Cada item fica ligado a um ponto de referência (ex.: Catraca, Plataforma A).<br><br><div class="actions col">${fichaBtns()}<button class="btn" id="add1">＋ Adicionar primeiro item</button></div></div>`;
     bottom('');$('#add1').onclick=()=>editarItem(null,{localId:v.localId,onSave:()=>itemView(vid,0)});
@@ -341,10 +344,10 @@ async function itemView(vid,idx){
     if(cat.multi){if(s.includes(o.t))s=s.filter(x=>x!==o.t);else if(o.c==='N/A')s=[o.t];else s=[...s.filter(x=>cat.ops.find(q=>q.t===x)?.c!=='N/A'),o.t]}else s=s.includes(o.t)&&s.length===1?[]:[o.t];
     s=cat.ops.filter(q=>s.includes(q.t)).map(q=>q.t);await salvarReg(v,it,{situacao:s,outros,conformidade:confDe(s,cat),confManual:false});
     const y=window.scrollY;await itemView(vid,idx);window.scrollTo(0,y)});
-  const foto=async gal=>{if(fotosDe(await DB.get('registros',v.id+'|'+it.id)).length>=MAXF)return toast(`Máximo de ${MAXF} fotos por item`);const posP=getPos();const f=await pickFile('image/*',!gal);if(!f)return;$('#gps').textContent='Processando foto e posição…';
+  const foto=async gal=>{if(fotos.length>=MAXF)return toast(`Máximo de ${MAXF} fotos por item`);const fP=pickFile('image/*',!gal);const posP=getPos();const f=await fP;if(!f)return;$('#gps').textContent='Processando foto e posição…';
     const pos=await posP,now=new Date();
     const linhas=[`${loc.nome} · ${it.ponto} · ${it.tipo}${it.identificacao?' ('+it.identificacao+')':''}`,`${now.toLocaleDateString('pt-BR')} ${now.toLocaleTimeString('pt-BR')} · ${v.vistoriador}${pos?` · ${pos.lat.toFixed(6)}, ${pos.lon.toFixed(6)} ±${Math.round(pos.acc)} m`:''}`];
-    const blob=await processarFoto(f,linhas),fid=uid();try{await DB.put('fotos',{id:fid,blob})}catch(e){$('#gps').textContent='Foto não salva';return openModal(`<h3>Sem espaço para salvar a foto</h3><p class="small muted">O armazenamento do app está cheio. Exporte e libere espaço apagando vistorias antigas.</p><div class="actions col"><button class="btn" onclick="closeModal();liberarEspaco()">Liberar espaço</button><button class="btn ghost" onclick="closeModal()">Fechar</button></div>`)}
+    let blob;try{blob=await processarFoto(f,linhas)}catch(e){$('#gps').textContent='Foto não processada';return toast('Não foi possível ler esta foto. Tente tirar de novo pela câmera.',3500)}const fid=uid();try{await DB.put('fotos',{id:fid,blob})}catch(e){$('#gps').textContent='Foto não salva';return openModal(`<h3>Sem espaço para salvar a foto</h3><p class="small muted">O armazenamento do app está cheio. Exporte e libere espaço apagando vistorias antigas.</p><div class="actions col"><button class="btn" onclick="closeModal();liberarEspaco()">Liberar espaço</button><button class="btn ghost" onclick="closeModal()">Fechar</button></div>`)}
     const fs=fotosDe(await DB.get('registros',v.id+'|'+it.id));fs.push({id:fid,em:now.toISOString(),lat:pos?.lat??null,lon:pos?.lon??null,acc:pos?.acc??null});
     await salvarDesc();await salvarReg(v,it,{fotos:fs});
     if(!pos)toast('Foto salva sem GPS (sinal indisponível)');itemView(vid,idx)};
@@ -411,7 +414,7 @@ addEventListener('message',e=>{const d=e.data;if(!d||!MAPA_VID||S.view!=='mapa')
   if(d.tipo==='vistoria-local'){PISO_MAPA[d.term]=d.floor;abrirAmbiente(MAPA_VID,d.key)}});
 async function mapaView(vid,focoKey){
   const v=await DB.get('vistorias',vid);if(!v)return home();const loc=await DB.get('locais',v.localId),term=termoDo(loc);if(!term)return itemView(vid,0);
-  S={view:'mapa',vid};salvarEstado();FILTRO=null;MAPA_VID=vid;MAPA_FOCO=focoKey||null;
+  S={view:'mapa',vid};salvarEstado();aquecerGPS();FILTRO=null;MAPA_VID=vid;MAPA_FOCO=focoKey||null;
   if(focoKey){const a=AMBIENTES[term].ambientes.find(x=>x[0]===focoKey);if(a)PISO_MAPA[term]=a[1]}
   const p=await progresso(v);
   setTop(loc.nome,`${fmtData(v.data)} · ${p.feitos}/${p.total} itens · toque num ambiente`,()=>home());
