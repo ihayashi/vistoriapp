@@ -193,7 +193,7 @@ async function semearLocais(){if(await cfg('seed-locais-v1',false))return;const 
     await DB.put('locais',{id,nome,ordem:i+1});await carregarFicha(id,fichaSugerida(nome),true);const l=await DB.get('locais',id);l.ordem=i+1;await DB.put('locais',l)}
   await setCfg('seed-locais-v1',true)}
 // Terminais com mapa: troca a lista da ficha por itens ligados aos ambientes do mapa (IDs fixos, iguais em todos os celulares)
-async function semearMapas(){if(await cfg('seed-mapas-v2',false))return;await garantirCats();
+async function semearMapas(){if(await cfg('seed-mapas-v3',false))return;await garantirCats();
   const chave=(k,t)=>(k||'')+'|'+normTipo(t),usadoAlgures=async it=>(await DB.by('registros','itemId',it.id)).length||it.ref;
   for(const [lid,term] of Object.entries(MAPA_DO_LOCAL)){const l=await DB.get('locais',lid);if(!l)continue;
     const novos=itensDoMapa(term,l.ficha||fichaSugerida(l.nome));if(!novos.length)continue;const exist=await DB.by('itens','localId',lid);
@@ -206,7 +206,7 @@ async function semearMapas(){if(await cfg('seed-mapas-v2',false))return;await ga
       await DB.put('itens',{id,localId:lid,ponto:n.ponto,tipo:n.tipo,categoria:CATALOGO_MAP[normTipo(n.tipo)]?.cat||'Outros',identificacao:'',ordem:i+1,ativo:true,mapaKey:n.mapaKey,grupo:n.grupo||null,semente:true,criadoEm:agora()})}
     for(const it of sem)if(!usados.has(it.id)){if(await usadoAlgures(it)){it.ativo=false;await DB.put('itens',it)}else await DB.del('itens',it.id)}
     l.mapa=term;await DB.put('locais',l)}
-  await setCfg('seed-mapas-v2',true)}
+  await setCfg('seed-mapas-v3',true)}
 const termoDo=l=>l?.mapa||MAPA_DO_LOCAL[l?.id]||null;
 const nomeAmb=(term,key)=>{const a=AMBIENTES[term]?.ambientes.find(x=>x[0]===key);if(!a)return '';const M=AMBIENTES[term];return (M.multi?M.pisos[a[1]]+' · ':'')+a[3]};
 const ordLocais=a=>a.sort((x,y)=>(x.ordem||999)-(y.ordem||999)||x.nome.localeCompare(y.nome));
