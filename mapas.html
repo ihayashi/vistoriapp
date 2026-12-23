@@ -439,7 +439,7 @@ function drawMap(){const f=fl();
  const ring=sp?`<polygon class="ring" points="${ringPts(sp)}"/>`:'';
  const order=[...f.places].sort((a,b)=>area(b.poly)-area(a.poly));
  hot.classList.toggle('fade',!!cat);
- hot.innerHTML=order.map(p=>`<polygon class="hs${sel===p.key?' sel':''}${cat===p.cat?' cat':''}${window.__st&&window.__st[p.key]?' st-'+window.__st[p.key]:''}" data-k="${p.key}" points="${pstr(p.poly)}"/>`).join('')+ring;
+ hot.innerHTML=order.map(p=>`<polygon class="hs${sel===p.key?' sel':''}${cat===p.cat?' cat':''}${window.__st&&window.__st[p.key]?' st-'+window.__st[p.key]:''}" data-k="${p.key}" points="${pstr(p.poly)}"/>`).join('')+ring+(window.__cnt?order.filter(p=>window.__cnt[p.key]).map(p=>{const n=window.__cnt[p.key],xs=p.poly.map(q=>q[0]),ys=p.poly.map(q=>q[1]),r=Math.max(13,Math.min(24,fl().img.w/85)),cx=Math.max(...xs)-r*.3,cy=Math.min(...ys)+r*.3,st=(window.__st||{})[p.key],c=st==='nao'?'#c0392b':st==='parc'?'#b07d00':'#0b57d0';return `<g pointer-events="none"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" stroke="${c}" stroke-width="${r/5}"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="${r*1.05}" font-weight="800" fill="${c}" font-family="system-ui,sans-serif">${n}</text></g>`}).join(''):'');
  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.f===floor));
 }
 window.__redraw=()=>drawMap();window.__focus=k=>{const p=byKey[k];if(!p)return;if(p.term!==T.id||p.floor!==floor)go(p.term,p.floor,true);sel=k;drawMap();setTimeout(()=>focusBox(p.box,false),80)};
@@ -535,7 +535,7 @@ if(/[?&]app=1/.test(location.search)){
   document.documentElement.classList.add('app');document.body.classList.add('app');
   const lab={'2d':'Mapa','orig':'Planta','mix':'Sobrepor'};document.querySelectorAll('button[data-m]').forEach(b=>{b.textContent=lab[b.dataset.m]||b.textContent});
   window.__onPlace=p=>parent.postMessage({tipo:'vistoria-local',key:p.key,term:p.term,floor:p.floor,nome:p.name},'*');
-  addEventListener('message',e=>{const d=e.data;if(d&&d.tipo==='vistoria-status'){window.__st=d.st||{};window.__redraw&&window.__redraw()}if(d&&d.tipo==='vistoria-foco'&&window.__focus)window.__focus(d.key);});
+  addEventListener('message',e=>{const d=e.data;if(d&&d.tipo==='vistoria-status'){window.__st=d.st||{};window.__cnt=d.cnt||{};window.__redraw&&window.__redraw()}if(d&&d.tipo==='vistoria-foco'&&window.__focus)window.__focus(d.key);});
   parent.postMessage({tipo:'vistoria-pronto'},'*');
 }
 </script>
