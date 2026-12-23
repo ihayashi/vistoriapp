@@ -233,20 +233,24 @@ async function semearLocais(){if(await cfg('seed-locais-v1',false))return;const 
     await DB.put('locais',{id,nome,ordem:i+1});await carregarFicha(id,fichaSugerida(nome),true);const l=await DB.get('locais',id);l.ordem=i+1;await DB.put('locais',l)}
   await setCfg('seed-locais-v1',true)}
 // Terminais com mapa: troca a lista da ficha por itens ligados aos ambientes do mapa (IDs fixos, iguais em todos os celulares)
-async function semearMapas(){if(await cfg('seed-mapas-v3',false))return;await garantirCats();
-  const chave=(k,t)=>(k||'')+'|'+normTipo(t),usadoAlgures=async it=>(await DB.by('registros','itemId',it.id)).length||it.ref;
+async function semearMapas(){if(await cfg('seed-mapas-v4',false))return;await garantirCats();
+  const ch3=(k,p,t)=>(k||'')+'|'+p+'|'+normTipo(t),ch2=(k,t)=>(k||'')+'|'+normTipo(t),usadoAlgures=async it=>(await DB.by('registros','itemId',it.id)).length||it.ref;
   for(const [lid,term] of Object.entries(MAPA_DO_LOCAL)){const l=await DB.get('locais',lid);if(!l)continue;
     const novos=itensDoMapa(term,l.ficha||fichaSugerida(l.nome));if(!novos.length)continue;const exist=await DB.by('itens','localId',lid);
     for(const it of exist.filter(i=>i.mapaKey===undefined)){if(await usadoAlgures(it)){it.ativo=false;await DB.put('itens',it)}else await DB.del('itens',it.id)}
-    const sem=exist.filter(i=>i.mapaKey!==undefined&&(i.semente||/^loc-\d\d-m\d{3}$/.test(i.id))),porCh={};sem.forEach(i=>{const k=chave(i.mapaKey,i.tipo);if(!porCh[k])porCh[k]=i});
-    const usados=new Set();
-    for(const [i,n] of novos.entries()){const k=chave(n.mapaKey,n.tipo),ex=porCh[k];
-      if(ex&&!usados.has(ex.id)){usados.add(ex.id);Object.assign(ex,{ordem:i+1,grupo:n.grupo||null,semente:true});await DB.put('itens',ex);continue}
-      let id=`${lid}-${n.mapaKey||'geral'}-${slug(n.tipo)}`,q=2;while(await DB.get('itens',id))id=`${lid}-${n.mapaKey||'geral'}-${slug(n.tipo)}-${q++}`;
+    const sem=exist.filter(i=>i.mapaKey!==undefined&&(i.semente||/^loc-\d\d-m\d{3}$/.test(i.id)));
+    const usados=new Set(),par=new Map();
+    // 1) mesmo ambiente, ponto e tipo; 2) mesmo ambiente e tipo, quando é único dos dois lados
+    novos.forEach((n,i)=>{const ex=sem.find(x=>!usados.has(x.id)&&ch3(x.mapaKey,x.ponto,x.tipo)===ch3(n.mapaKey,n.ponto,n.tipo));if(ex){usados.add(ex.id);par.set(i,ex)}});
+    novos.forEach((n,i)=>{if(par.has(i))return;const k=ch2(n.mapaKey,n.tipo);if(novos.filter(x=>ch2(x.mapaKey,x.tipo)===k).length!==1)return;
+      const cand=sem.filter(x=>!usados.has(x.id)&&ch2(x.mapaKey,x.tipo)===k);if(cand.length===1){usados.add(cand[0].id);par.set(i,cand[0])}});
+    for(const [i,n] of novos.entries()){const ex=par.get(i);
+      if(ex){Object.assign(ex,{ordem:i+1,grupo:n.grupo||null,semente:true,ponto:n.ponto});await DB.put('itens',ex);continue}
+      let id=`${lid}-${n.mapaKey||'geral'}-${slug(n.ponto)}-${slug(n.tipo)}`,q=2;while(await DB.get('itens',id))id=`${lid}-${n.mapaKey||'geral'}-${slug(n.ponto)}-${slug(n.tipo)}-${q++}`;
       await DB.put('itens',{id,localId:lid,ponto:n.ponto,tipo:n.tipo,categoria:CATALOGO_MAP[normTipo(n.tipo)]?.cat||'Outros',identificacao:'',ordem:i+1,ativo:true,mapaKey:n.mapaKey,grupo:n.grupo||null,semente:true,criadoEm:agora()})}
     for(const it of sem)if(!usados.has(it.id)){if(await usadoAlgures(it)){it.ativo=false;await DB.put('itens',it)}else await DB.del('itens',it.id)}
     l.mapa=term;await DB.put('locais',l)}
-  await setCfg('seed-mapas-v3',true)}
+  await setCfg('seed-mapas-v4',true)}
 const termoDo=l=>l?.mapa||MAPA_DO_LOCAL[l?.id]||null;
 const nomeAmb=(term,key)=>{const a=AMBIENTES[term]?.ambientes.find(x=>x[0]===key);if(!a)return '';const M=AMBIENTES[term];return (M.multi?M.pisos[a[1]]+' · ':'')+a[3]};
 const ordLocais=a=>a.sort((x,y)=>(x.ordem||999)-(y.ordem||999)||x.nome.localeCompare(y.nome));
@@ -581,7 +585,7 @@ async function abrirAmbiente(vid,key){
   const rm=Object.fromEntries((await DB.by('registros','vistoriaId',vid)).map(r=>[r.itemId,r]));
   const nome=key?nomeAmb(term,key):'Geral do terminal e equipe',lista=itens.map((it,i)=>({it,i})).filter(x=>(x.it.mapaKey||null)===key);
   const feitos=lista.filter(x=>rm[x.it.id]?.conformidade).length,pend=lista.find(x=>!rm[x.it.id]?.conformidade);
-  let h='',ult=null;lista.forEach(({it,i})=>{if(!key&&it.ponto!==ult){h+=`<div class="grp">${esc(it.ponto)}</div>`;ult=it.ponto}const r=rm[it.id],c=r?.conformidade;
+  const variosP=new Set(lista.map(x=>x.it.ponto)).size>1;let h='',ult=null;lista.forEach(({it,i})=>{if((!key||variosP)&&it.ponto!==ult){h+=`<div class="grp">${esc(it.ponto)}</div>`;ult=it.ponto}const r=rm[it.id],c=r?.conformidade;
     h+=`<div class="li" data-i="${i}"><div class="st ${cls(c)}">${c==='Sim'?'✓':c==='Não'?'✗':c==='N/A'?'–':''}</div><div class="tx"><b>${esc(it.tipo)}${it.identificacao?' · '+esc(it.identificacao):''}</b><span class="small muted">${esc(it.categoria)}${r?.fotoId?' · 📷':''}</span></div></div>`});
   const m=openModal(`<h3>${esc(nome)}</h3><p class="small muted">${lista.length?`${feitos} de ${lista.length} itens avaliados`:'Nenhum item de vistoria neste ambiente.'}</p>
    ${lista.length?`<div class="actions col"><button class="btn" id="aIr">${pend?(feitos?'Continuar neste ambiente':'Começar neste ambiente'):'Revisar itens'}</button></div>`:''}
