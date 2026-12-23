@@ -535,7 +535,7 @@ if(/[?&]app=1/.test(location.search)){
   document.documentElement.classList.add('app');document.body.classList.add('app');
   const lab={'2d':'Mapa','orig':'Planta','mix':'Sobrepor'};document.querySelectorAll('button[data-m]').forEach(b=>{b.textContent=lab[b.dataset.m]||b.textContent});
   window.__onPlace=p=>parent.postMessage({tipo:'vistoria-local',key:p.key,term:p.term,floor:p.floor,nome:p.name},'*');
-  addEventListener('message',e=>{const d=e.data;if(d&&d.tipo==='vistoria-status'){window.__st=d.st||{};window.__cnt=d.cnt||{};window.__redraw&&window.__redraw()}if(d&&d.tipo==='vistoria-foco'&&window.__focus)window.__focus(d.key);});
+  addEventListener('message',e=>{const d=e.data;if(d&&d.tipo==='vistoria-status'){window.__st=d.st||{};window.__cnt=null;window.__redraw&&window.__redraw()}if(d&&d.tipo==='vistoria-foco'&&window.__focus)window.__focus(d.key);});
   parent.postMessage({tipo:'vistoria-pronto'},'*');
 }
 </script>

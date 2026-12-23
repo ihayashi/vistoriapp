@@ -400,11 +400,12 @@ async function itemView(vid,idx){
    :`<div class="lbl">Conformidade *</div><div class="seg">${segBtns}</div>
    <div class="lbl">Descrição${r?.conformidade==='Não'?' *':''}</div>
    <textarea id="desc" rows="3" placeholder="${r?.conformidade==='Não'?'Descreva a inconformidade':'Observações (opcional)'}">${esc(r?.descricao||'')}</textarea></div>`}`;
-  const fl=FILTRO&&FILTRO.vid===vid&&(it.mapaKey||null)===FILTRO.key?itens.map((x,i)=>(x.mapaKey||null)===FILTRO.key?i:-1).filter(i=>i>=0):null;if(!fl)FILTRO=null;
+  const noF=x=>FILTRO.ponto!==undefined?x.ponto===FILTRO.ponto:(x.mapaKey||null)===FILTRO.key;
+  const fl=FILTRO&&FILTRO.vid===vid&&noF(it)?itens.map((x,i)=>noF(x)?i:-1).filter(i=>i>=0):null;if(!fl)FILTRO=null;
   const pos=fl?fl.indexOf(idx):-1,ant=fl?(pos>0?fl[pos-1]:null):(idx>0?idx-1:null),prox=fl?(pos<fl.length-1?fl[pos+1]:null):(idx<itens.length-1?idx+1:null),ult=prox==null;
   if(fl)$('.prog .row span').innerHTML=`Item <b>${pos+1}</b> de ${fl.length} em <b>${esc(FILTRO.nome)}</b>`;
   if(term)$('#lista').outerHTML='<span><button class="link" id="mapaB">🗺 Mapa</button> · <button class="link" id="lista">Lista ☰</button></span>';
-  const okFoto=fotos.length>0,okSit=!!r?.conformidade&&(!cat||sit.length>0||!!r?.outros),lblN=ult?(fl?'Voltar ao mapa':'Concluir ✓'):'Próximo ▶';
+  const okFoto=fotos.length>0,okSit=!!r?.conformidade&&(!cat||sit.length>0||!!r?.outros),lblN=ult?(fl?(FILTRO.ponto!==undefined?'Voltar à lista':'Voltar ao mapa'):'Concluir ✓'):'Próximo ▶';
   bottom(`<button class="btn ghost n" id="bP" ${ant==null?'disabled':''} aria-label="Anterior">◀</button><div class="chk2"><span class="${okFoto?'ok':''}">${okFoto?'✓':'○'} Foto</span><span class="${okSit?'ok':''}">${okSit?'✓':'○'} Situação</span></div>
    ${okFoto?`<button class="btn ${okSit?'pronto':'ghost'}" id="bN">${lblN}</button>`:`<button class="btn ghost" id="bF">📷 Tirar foto</button><button class="btn ghost n" id="bN" aria-label="${ult?'Concluir sem foto':'Próximo sem foto'}">${ult?'✓':'▶'}</button>`}`);
   const salvarDesc=async()=>{clearTimeout(descTimer);const t=$('#desc');if(!t)return;const cur=await DB.get('registros',v.id+'|'+it.id);if((cur?.descricao||'')!==t.value)await salvarReg(v,it,{descricao:t.value})};
@@ -456,7 +457,7 @@ async function itemView(vid,idx){
     $('#zX',m).onclick=closeModal;if($('#zP',m))$('#zP',m).onclick=async()=>{const fs=fotosDe(await DB.get('registros',v.id+'|'+it.id)),[f]=fs.splice(k,1);fs.unshift(f);await salvarReg(v,it,{fotos:fs});closeModal();itemView(vid,idx)}});
   if($('#cam'))$('#cam').onclick=()=>foto(false);if($('#bF'))$('#bF').onclick=()=>foto(false);if($('#cam2'))$('#cam2').onclick=()=>foto(false);$('#gal').onclick=()=>foto(true);
   $('#edit').onclick=async()=>{await salvarDesc();editarItem(it,{onSave:async()=>{const l=await itensDoLocal(v.localId);const k=l.findIndex(x=>x.id===it.id);itemView(vid,k<0?Math.min(idx,l.length-1):k)}})};
-  $('#lista').onclick=async()=>{await salvarDesc();FILTRO=null;listaView(vid)};
+  $('#lista').onclick=async()=>{await salvarDesc();const pt=FILTRO?.ponto;FILTRO=null;listaView(vid,pt)};
   $('#bP').onclick=async()=>{await salvarDesc();if(ant!=null)itemView(vid,ant)};
   if($('#mapaB'))$('#mapaB').onclick=async()=>{await salvarDesc();mapaView(vid,it.mapaKey)};
   $('#bA').onclick=async()=>{await salvarDesc();editarItem(null,{localId:v.localId,depoisDe:it,pontoSugerido:it.ponto,mapaKey:it.mapaKey,onSave:async n=>{const l=await itensDoLocal(v.localId);itemView(vid,l.findIndex(x=>x.id===n.id))}})};
@@ -465,13 +466,13 @@ async function itemView(vid,idx){
     if(!cur?.conformidade||!cur?.fotoId)toast(!cur?.conformidade&&!cur?.fotoId?'Item ficou sem foto e sem conformidade':!cur?.fotoId?'Item ficou sem foto':'Item ficou sem conformidade');
     else if(cur.outros&&!cur.descricao?.trim())toast('Descreva a situação em "Outros"');
     else if(cur.conformidade==='Não'&&!cur.descricao?.trim()&&!cur.situacao?.length)toast('Não conformidade sem descrição');
-    if(prox!=null)itemView(vid,prox);else if(fl)mapaView(vid,it.mapaKey);else concluir(vid)};
+    if(prox!=null)itemView(vid,prox);else if(fl&&FILTRO.ponto!==undefined)listaView(vid);else if(fl)mapaView(vid,it.mapaKey);else concluir(vid)};
   window.scrollTo(0,0);
 }
 
-function rowsHtml(itens,rm,modo){
+function rowsHtml(itens,rm,modo,semGrupo,idxs){
   let h='',ult=null;
-  itens.forEach((it,i)=>{if(it.ponto!==ult){h+=`<div class="grp">📍 ${esc(it.ponto)}</div>`;ult=it.ponto}
+  itens.forEach((it,k)=>{const i=idxs?idxs[k]:k;if(!semGrupo&&it.ponto!==ult){h+=`<div class="grp">📍 ${esc(it.ponto)}</div>`;ult=it.ponto}
     const r=rm?.[it.id],c=r?.conformidade;
     h+=`<div class="li ${it.ativo===false?'off':''}" data-i="${i}">${modo==='vist'?`<div class="st ${cls(c)}">${c==='Sim'?'✓':c==='Não'?'✗':c==='N/A'?'–':''}</div>`:''}
     <div class="tx"><b>${esc(it.tipo)}${it.identificacao?' · '+esc(it.identificacao):''}</b><span class="small muted">${esc(it.categoria)}${it.ativo===false?' · inativo':''}${r?.fotoId?' · 📷':''}</span></div>
@@ -480,16 +481,34 @@ function rowsHtml(itens,rm,modo){
 }
 async function mover(lista,i,d){const j=i+d;if(j<0||j>=lista.length)return;const a=lista[i],b=lista[j];[a.ordem,b.ordem]=[b.ordem,a.ordem];if(a.ordem===b.ordem)b.ordem+=d*-0.001;await DB.put('itens',a);await DB.put('itens',b)}
 
-async function listaView(vid){
-  const v=await DB.get('vistorias',vid),loc=await DB.get('locais',v.localId),itens=await itensDoLocal(v.localId);
+// Lista em dois níveis: primeiro os locais (pontos de referência / ambientes), depois os itens do local escolhido
+async function listaView(vid,ponto){
+  const v=await DB.get('vistorias',vid),loc=await DB.get('locais',v.localId),itens=await itensDoLocal(v.localId),term=termoDo(loc);
   const rm=Object.fromEntries((await DB.by('registros','vistoriaId',vid)).map(r=>[r.itemId,r]));
-  S={view:'lista',vid,idx:S.idx||0};salvarEstado();FILTRO=null;setTop(loc.nome,'Lista de itens · toque para abrir',()=>termoDo(loc)?mapaView(vid):itemView(vid,0));
-  const pend=itens.findIndex(i=>!rm[i.id]?.conformidade);
-  app.innerHTML=`<div class="actions"><button class="btn sec sm" id="lP" ${pend<0?'disabled':''}>Ir ao próximo pendente</button><button class="btn sec sm" id="lAdd">＋ Novo item no fim</button></div>${rowsHtml(itens,rm,'vist')}`;
-  bottom(`<button class="btn ghost" id="lV">${termoDo(loc)?'🗺 Mapa':'Voltar ao item'}</button><button class="btn" id="lC">Concluir vistoria</button>`);
-  $$('.li').forEach(el=>el.onclick=async e=>{const i=+el.dataset.i;const mv=e.target.dataset.mv;if(mv){e.stopPropagation();await mover(itens,i,+mv);return listaView(vid)}itemView(vid,i)});
-  $('#lP').onclick=()=>itemView(vid,pend);$('#lV').onclick=()=>termoDo(loc)?mapaView(vid):itemView(vid,S.idx||0);$('#lC').onclick=()=>concluir(vid);
-  $('#lAdd').onclick=()=>editarItem(null,{localId:v.localId,depoisDe:itens[itens.length-1]||null,pontoSugerido:itens[itens.length-1]?.ponto,onSave:async n=>{const l=await itensDoLocal(v.localId);itemView(vid,l.findIndex(x=>x.id===n.id))}});
+  const pontos=[];itens.forEach(it=>{let g=pontos.find(x=>x.nome===it.ponto);if(!g)pontos.push(g={nome:it.ponto,its:[]});g.its.push(it)});
+  if(ponto!==undefined&&ponto!==null&&!pontos.some(g=>g.nome===ponto))ponto=undefined;
+  $('#undo').classList.remove('on');FILTRO=null;
+  const voltar=()=>term?mapaView(vid):itemView(vid,S.idx||0);
+  if(ponto===undefined||ponto===null){
+    S={view:'lista',vid,idx:S.idx||0};salvarEstado();
+    const feitos=itens.filter(i=>rm[i.id]?.conformidade).length,proxG=pontos.find(g=>g.its.some(i=>!rm[i.id]?.conformidade));
+    setTop(loc.nome,`${feitos} de ${itens.length} itens · escolha o local`,voltar);
+    app.innerHTML=`<div class="actions"><button class="btn sec sm" id="lP" ${proxG?'':'disabled'}>Próximo local pendente${proxG?': '+esc(proxG.nome):''}</button></div>
+     ${pontos.map((g,k)=>{const cs=g.its.map(i=>rm[i.id]?.conformidade||null),f=cs.filter(Boolean).length,n=cs.length,st=cs.includes('Não')?'nao':f===n?'ok':f?'parc':'';
+       return `<div class="li" data-g="${k}"><div class="st ${st==='parc'?'':st}" ${st==='parc'?'style="border-color:#f5b800;color:#8a6100"':''}>${st==='ok'?'✓':st==='nao'?'!':st==='parc'?'…':''}</div><div class="tx"><b>${esc(g.nome)}</b><span class="small muted">${f} de ${n} avaliado(s)${cs.includes('Não')?` · ${cs.filter(c=>c==='Não').length} não conforme(s)`:''}</span></div><span class="muted" style="font-size:22px;padding:0 4px">›</span></div>`}).join('')}`;
+    bottom(`<button class="btn ghost" id="lV">${term?'🗺 Mapa':'Voltar ao item'}</button><button class="btn" id="lC">Concluir vistoria</button>`);
+    $$('.li').forEach(el=>el.onclick=()=>listaView(vid,pontos[+el.dataset.g].nome));
+    $('#lP').onclick=()=>proxG&&listaView(vid,proxG.nome);$('#lV').onclick=voltar;$('#lC').onclick=()=>concluir(vid);
+    return}
+  const g=pontos.find(x=>x.nome===ponto),idxs=g.its.map(it=>itens.indexOf(it)),f=g.its.filter(i=>rm[i.id]?.conformidade).length,pend=g.its.find(i=>!rm[i.id]?.conformidade);
+  S={view:'lista',vid,idx:S.idx||0,ponto};salvarEstado();
+  setTop(ponto,`${loc.nome} · ${f} de ${g.its.length} avaliado(s)`,()=>listaView(vid));
+  app.innerHTML=`<div class="actions"><button class="btn sm" id="lP">${pend?(f?'Continuar neste local':'Começar neste local'):'Revisar itens'}</button><button class="btn sec sm" id="lAdd">＋ Novo item aqui</button></div>${rowsHtml(g.its,rm,'vist',true,idxs)}`;
+  bottom(`<button class="btn ghost" id="lV">‹ Locais</button><button class="btn" id="lC">Concluir vistoria</button>`);
+  const ir=i=>{FILTRO={vid,ponto,nome:ponto};itemView(vid,i)};
+  $$('.li').forEach(el=>el.onclick=async e=>{const i=+el.dataset.i,mv=e.target.dataset.mv;if(mv){e.stopPropagation();await mover(g.its,idxs.indexOf(i),+mv);return listaView(vid,ponto)}ir(i)});
+  $('#lP').onclick=()=>ir(itens.indexOf(pend||g.its[0]));$('#lV').onclick=()=>listaView(vid);$('#lC').onclick=()=>concluir(vid);
+  $('#lAdd').onclick=()=>{const last=g.its[g.its.length-1];editarItem(null,{localId:v.localId,depoisDe:last,pontoSugerido:ponto,mapaKey:last?.mapaKey,onSave:async n=>{const l=await itensDoLocal(v.localId);FILTRO=n.ponto===ponto?{vid,ponto,nome:ponto}:null;itemView(vid,l.findIndex(x=>x.id===n.id))}})};
 }
 
 async function concluir(vid){
@@ -535,7 +554,7 @@ const PISO_MAPA={};let MAPA_VID=null,MAPA_FOCO=null;
 async function statusMapa(vid){const v=await DB.get('vistorias',vid),itens=await itensDoLocal(v.localId),rm=Object.fromEntries((await DB.by('registros','vistoriaId',vid)).map(r=>[r.itemId,r])),st={};
   const g={};itens.forEach(i=>{if(i.mapaKey)(g[i.mapaKey]=g[i.mapaKey]||[]).push(rm[i.id]?.conformidade||null)});
   const cnt={};for(const [k,cs] of Object.entries(g)){const f=cs.filter(Boolean);st[k]=cs.includes('Não')?'nao':!f.length?'pend':f.length===cs.length?'ok':'parc';if(cs.length-f.length)cnt[k]=cs.length-f.length}return {st,cnt}}
-async function enviarStatus(){const f=$('#mapa');if(!f||!MAPA_VID)return;const w=f.contentWindow;const sm=await statusMapa(MAPA_VID);w?.postMessage({tipo:'vistoria-status',st:sm.st,cnt:sm.cnt},'*');if(MAPA_FOCO){w?.postMessage({tipo:'vistoria-foco',key:MAPA_FOCO},'*');MAPA_FOCO=null}}
+async function enviarStatus(){const f=$('#mapa');if(!f||!MAPA_VID)return;const w=f.contentWindow;const sm=await statusMapa(MAPA_VID);w?.postMessage({tipo:'vistoria-status',st:sm.st},'*');if(MAPA_FOCO){w?.postMessage({tipo:'vistoria-foco',key:MAPA_FOCO},'*');MAPA_FOCO=null}}
 addEventListener('message',e=>{const d=e.data;if(!d||!MAPA_VID||S.view!=='mapa')return;
   if(d.tipo==='vistoria-pronto')enviarStatus();
   if(d.tipo==='vistoria-local'){PISO_MAPA[d.term]=d.floor;abrirAmbiente(MAPA_VID,d.key)}});
@@ -790,7 +809,7 @@ async function carregarExemplo(){
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
   let e=null;try{e=JSON.parse(localStorage.getItem('estado')||'null')}catch(x){}
   if(e?.view==='item'&&e.vid&&await DB.get('vistorias',e.vid)){FILTRO=e.f||null;itemView(e.vid,e.idx||0)}
-  else if(e?.view==='lista'&&e.vid&&await DB.get('vistorias',e.vid))listaView(e.vid);
+  else if(e?.view==='lista'&&e.vid&&await DB.get('vistorias',e.vid))listaView(e.vid,e.ponto);
   else if(e?.view==='mapa'&&e.vid&&await DB.get('vistorias',e.vid))mapaView(e.vid);
   else home();
 })();
