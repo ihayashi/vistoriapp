@@ -85,6 +85,16 @@ label.chk{display:flex;gap:10px;align-items:center}label.chk input{width:22px;he
 .fdel{position:absolute;top:5px;right:5px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:15px;cursor:pointer}
 .ftag{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.6);color:#fff;font-size:11.5px;padding:2px 7px;border-radius:6px}
 .elo{background:#e8f0fe;color:#0b57d0;border-radius:10px;padding:9px 12px;font-size:13.5px;margin-top:10px}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center;margin:4px 0 8px}
+.cmp .nm{font-size:14.5px}.cmp .tg{display:flex;gap:4px}
+.cmp .tg button{min-height:38px;min-width:44px;padding:0 8px;border-radius:9px;border:2px solid var(--bd);background:#fff;font:700 13px system-ui,sans-serif;color:var(--txt);cursor:pointer}
+.cmp .tg button.on.ok{background:var(--ok);border-color:var(--ok);color:#fff}.cmp .tg button.on.nao{background:var(--nao);border-color:var(--nao);color:#fff}.cmp .tg button.on.na{background:var(--na);border-color:var(--na);color:#fff}
+.stp{display:flex;align-items:center;gap:6px}.stp button{width:40px;height:40px;border-radius:10px;border:1px solid var(--bd);background:#fff;font:700 20px system-ui;color:var(--pri);cursor:pointer}
+.stp input{width:64px;text-align:center;padding:8px}.qrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0}
+.cmpn{grid-column:1/-1;display:flex;align-items:center;gap:8px;justify-content:flex-end;font-size:13px;color:var(--mut);margin-top:-4px}
+.cmpn .stp button{width:34px;height:34px;font-size:17px}.cmpn .stp input{width:52px;padding:6px}
+#rec video{width:100%;border-radius:10px;background:#000;max-height:55vh}.rec-t{font:700 18px system-ui;text-align:center;margin:8px 0}.rec-t.on{color:var(--nao)}
+video.vid{width:100%;border-radius:10px;background:#000;margin:6px 0}
 .sum{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:15px;margin:10px 0}
 </style>
 </head>
@@ -117,7 +127,7 @@ const TIPO_CAT={'extintor':'Segurança','hidrante':'Segurança','câmera':'Segur
 
 function toast(t,ms=2200){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),ms)}
 function openModal(html){$('#mbody').innerHTML=html;$('#modal').classList.remove('hidden');return $('#mbody')}
-function closeModal(){$('#modal').classList.add('hidden');$('#mbody').innerHTML=''}
+function closeModal(){const f=window.__fechar;window.__fechar=null;f&&f();$('#modal').classList.add('hidden');$('#mbody').innerHTML=''}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 function confirmar(titulo,texto,ok='Confirmar',perigo=false){return new Promise(res=>{const m=openModal(`<h3>${esc(titulo)}</h3><p class="small muted">${texto}</p><div class="actions"><button class="btn ghost" id="cN">Cancelar</button><button class="btn ${perigo?'danger':''}" id="cS">${esc(ok)}</button></div>`);$('#cN',m).onclick=()=>{closeModal();res(false)};$('#cS',m).onclick=()=>{closeModal();res(true)}})}
 function setTop(t,sub,back){$('#ttl').textContent=t;$('#sub').textContent=sub||'';const b=$('#back');b.style.visibility=back?'visible':'hidden';b.onclick=back||null}
@@ -161,7 +171,18 @@ async function anterior(it,v,vm){
 }
 const VFIM={id:'',data:'9999-12-31',criadaEm:'~'};
 const fotosDe=r=>r?(r.fotos||(r.fotoId?[{id:r.fotoId,em:r.fotoEm,lat:r.lat,lon:r.lon,acc:r.acc}]:[])):[];
-const CAMPOS_ELO=['conformidade','situacao','outros','confManual','descricao','fotos','fotoId','fotoEm','lat','lon','acc'];
+const CAMPOS_ELO=['conformidade','situacao','outros','confManual','descricao','fotos','fotoId','fotoEm','lat','lon','acc','qtd','qtdProb','comp','video'];
+const compsDe=it=>COMPONENTES[normTipo(it.tipo)]||null;
+const unidadeDe=it=>QUANTIDADE[normTipo(it.tipo)]||'unidades';
+const qtdLigada=it=>it.qtd!==undefined&&it.qtd!==null?!!it.qtd:!!QUANTIDADE[normTipo(it.tipo)];
+const compProb=r=>Object.entries(r?.comp||{}).filter(([k,x])=>typeof x==='number'&&x>0);
+const compTxt=r=>compProb(r).map(([k,n])=>n>1?`${k} (${n})`:k).join('; ');
+const qtdTxt=(r,it)=>r?.qtd!=null?`${r.qtd} ${unidadeDe(it)}${r.qtdProb?`, ${r.qtdProb} com problema`:''}`:'';
+const extVideo=m=>/mp4/.test(m||'')?'mp4':'webm';
+// Conformidade automática: situação da ficha; qualquer componente ou unidade com problema torna o item não conforme
+function confAuto(r,cat){if(r.confManual)return r.conformidade;const prob=compProb(r).length||(r.qtdProb>0);
+  if(cat&&!r.outros){const b=confDe(r.situacao||[],cat);return prob?'Não':b}
+  return prob?'Não':(r.conformidade??null)}
 // Salva o registro do item; se o item for o mesmo elemento de outros (grupo), copia o registro para eles
 async function salvarReg(v,it,patch,espelhar=true){
   const id=v.id+'|'+it.id;const r=(await DB.get('registros',id))||{id,vistoriaId:v.id,itemId:it.id,criadoEm:agora()};
@@ -214,6 +235,16 @@ const rotulo=l=>l.ordem?`${l.ordem}. ${l.nome}`:l.nome;
 function fichaBtns(){return Object.keys(FICHAS).map(k=>`<button class="btn sec" data-ficha="${k}">Ficha padrão: ${k}</button>`).join('')}
 
 /* ---------- GPS e foto ---------- */
+function stepper(id,val,min=0){return `<div class="stp"><button data-st="${id}" data-d="-1" aria-label="Menos">−</button><input type="number" inputmode="numeric" min="${min}" id="${id}" value="${val??''}" placeholder="–"><button data-st="${id}" data-d="1" aria-label="Mais">＋</button></div>`}
+function blocoExtra(it,r){const comps=compsDe(it),q=qtdLigada(it);if(!comps&&!q)return '';const comp=r?.comp||{};
+  return `<div class="card">${q?`<div class="lbl">Quantidade</div>
+   <div class="qrow"><span>Total de ${esc(unidadeDe(it))}</span>${stepper('qT',r?.qtd)}</div>
+   <div class="qrow"><span>Com problema</span>${stepper('qP',r?.qtdProb)}</div>
+   <p class="small muted" style="margin:0 0 ${comps?'12px':'0'}">A foto pode mostrar o conjunto. Tire fotos extras só das unidades com problema.</p>`:''}
+   ${comps?`<div class="row"><div class="lbl">Componentes</div><button class="link" id="cOk">Marcar restantes OK</button></div>
+   <div class="cmp">${comps.map((c,k)=>{const x=comp[c],st=typeof x==='number'?'nao':x==='ok'?'ok':x==='nt'?'na':'';
+     return `<span class="nm">${esc(c)}</span><span class="tg"><button class="ok ${st==='ok'?'on':''}" data-c="${k}" data-v="ok">OK</button><button class="nao ${st==='nao'?'on':''}" data-c="${k}" data-v="p">Problema</button><button class="na ${st==='na'?'on':''}" data-c="${k}" data-v="nt" aria-label="Não tem">—</button></span>${st==='nao'&&q?`<div class="cmpn">Em quantas ${esc(unidadeDe(it))}?${stepper('cN'+k,x,1)}</div>`:''}`}).join('')}</div>
+   <p class="small muted" style="margin:0">— = não existe neste local. Componente com problema deixa o item não conforme.</p>`:''}</div>`}
 let gpsAquecido=false;function aquecerGPS(){if(gpsAquecido)return;gpsAquecido=true;getPos()}
 function getPos(){return new Promise(res=>{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy}),()=>res(null),{enableHighAccuracy:true,timeout:15000,maximumAge:30000})})}
 function gpsTxt(r){return r&&r.lat!=null?`📍 ${r.lat.toFixed(5)}, ${r.lon.toFixed(5)} · ±${Math.round(r.acc)} m`:'📍 Posição GPS é capturada junto com a foto'}
@@ -297,7 +328,7 @@ async function novaVistoria(){
     await setCfg('vistoriador',vis);const v={id:uid(),localId:lid,data:d,vistoriador:vis,status:'andamento',criadaEm:agora()};await DB.put('vistorias',v);closeModal();if(termoDo(await DB.get('locais',lid)))mapaView(v.id);else itemView(v.id,0)};
 }
 
-let descTimer=null,FILTRO=null;const MAXF=8;
+let descTimer=null,FILTRO=null;const MAXF=8,MAXV=15;
 async function itemView(vid,idx){
   const v=await DB.get('vistorias',vid);if(!v)return home();
   const loc=await DB.get('locais',v.localId);const itens=await itensDoLocal(v.localId);
@@ -317,10 +348,12 @@ async function itemView(vid,idx){
   <div class="prog"><div class="bar"><i style="width:${Math.round(feitos/itens.length*100)}%"></i></div><div class="row small"><span>Item <b>${idx+1}</b> de ${itens.length} · ${feitos} avaliado(s)</span><button class="link" id="lista">Ver lista ☰</button></div></div>
   <div class="card"><span class="pill">📍 ${esc(it.ponto)}</span><div class="itemtitle">${esc(it.tipo)}${it.identificacao?` <span class="muted" style="font-weight:500;font-size:17px">· ${esc(it.identificacao)}</span>`:''}</div>
    <div class="row"><span class="cat">Categoria: ${esc(it.categoria)}</span><button class="link" id="edit">Editar item</button></div>${irmaos.length?`<div class="elo">🔗 Mesmo elemento em: <b>${irmaos.map(x=>esc(x.ponto)).join('</b>, <b>')}</b>. O que for registrado aqui vale também lá.</div>`:''}</div>
-  ${prev?`<details class="card prev" ${r?.fotoId?'':'open'}><summary>${prev.importada&&prev.arquivo?'Referência importada':'Vistoria anterior'} · ${fmtData(prev.data)}${prev.vistoriador?' · '+esc(prev.vistoriador):''} · <span class="c-${cls(prev.conformidade)}">${CONF[prev.conformidade]||'sem avaliação'}</span></summary>${pUrl?`<img src="${pUrl}" class="foto" alt="Foto da vistoria anterior">`:''}${sitTxt(prev)?`<p class="small"><b>Situação:</b> ${esc(sitTxt(prev))}</p>`:''}</details>`:`<p class="muted small pad">Sem foto anterior deste item.</p>`}
+  ${prev?`<details class="card prev" ${r?.fotoId?'':'open'}><summary>${prev.importada&&prev.arquivo?'Referência importada':'Vistoria anterior'} · ${fmtData(prev.data)}${prev.vistoriador?' · '+esc(prev.vistoriador):''} · <span class="c-${cls(prev.conformidade)}">${CONF[prev.conformidade]||'sem avaliação'}</span></summary>${pUrl?`<img src="${pUrl}" class="foto" alt="Foto da vistoria anterior">`:''}${sitTxt(prev)?`<p class="small"><b>Situação:</b> ${esc(sitTxt(prev))}</p>`:''}${qtdTxt(prev,it)?`<p class="small"><b>Quantidade:</b> ${esc(qtdTxt(prev,it))}</p>`:''}${compTxt(prev)?`<p class="small"><b>Componentes com problema:</b> ${esc(compTxt(prev))}</p>`:''}</details>`:`<p class="muted small pad">Sem foto anterior deste item.</p>`}
   <div class="card"><div class="lbl">Fotos *${fotos.length?` <span class="muted small" style="font-weight:400">(${fotos.length} de ${MAXF})</span>`:''}</div>
    ${fotos.length?`<div class="fgrid">${fotos.map((f,k)=>`<div class="fth ${k===0?'main':''}"><img src="${fUrls[k]}" data-z="${k}" alt="${k===0?'Foto atual':'Foto '+(k+1)}"><button class="fdel" data-d="${k}" aria-label="Apagar foto">✕</button>${k===0&&fotos.length>1?'<span class="ftag">Principal</span>':''}</div>`).join('')}</div>`:`<button class="fotoph" id="cam"><span>📷</span><br>Tirar foto</button>`}
-   <div class="row small"><span id="gps" class="muted">${gpsTxt(r)}</span><span style="white-space:nowrap">${fotos.length&&fotos.length<MAXF?'<button class="link" id="cam2">＋ Foto</button> · ':''}<button class="link" id="gal">Galeria</button></span></div></div>
+   <div class="row small"><span id="gps" class="muted">${gpsTxt(r)}</span><span style="white-space:nowrap">${fotos.length&&fotos.length<MAXF?'<button class="link" id="cam2">＋ Foto</button> · ':''}<button class="link" id="gal">Galeria</button></span></div>
+   ${r?.video?`<video class="vid" controls playsinline preload="metadata" src="${await urlFoto(r.video.id)}"></video><div class="row small"><span class="muted">🎥 Vídeo · ${r.video.dur||'?'} s</span><button class="link" id="vDel">Apagar vídeo</button></div>`:`<button class="link" id="vRec">🎥 Gravar vídeo curto (até ${MAXV} s)</button>`}</div>
+  ${blocoExtra(it,r)}
   <div class="card">${cat?`<div class="lbl">Situação encontrada *${cat.multi?' <span class="muted small" style="font-weight:400">(marque todas que se aplicam)</span>':''}</div>
    <div class="ops">${cat.ops.map((o,k)=>`<button class="op ${sit.includes(o.t)?'on':''}" data-k="${k}"><i class="dot ${cls(o.c)}"></i><span>${esc(o.t)}</span></button>`).join('')}<button class="op ${r?.outros?'on':''}" data-k="outro"><i class="dot"></i><span>Outros (descrever)</span></button></div>
    ${r?.outros?`<textarea id="desc" rows="3" style="margin:-6px 0 14px" placeholder="Descreva a situação encontrada">${esc(r?.descricao||'')}</textarea>`:''}
@@ -339,10 +372,10 @@ async function itemView(vid,idx){
   $$('.seg button').forEach(b=>b.onclick=async()=>{await salvarDesc();const c=b.dataset.c;const cur=await DB.get('registros',v.id+'|'+it.id);await salvarReg(v,it,{conformidade:cur?.conformidade===c?null:c,confManual:!!cat});itemView(vid,idx)});
   $$('.op').forEach(b=>b.onclick=async()=>{await salvarDesc();const cur=await DB.get('registros',v.id+'|'+it.id);let s=cur?.situacao||[];
     if(b.dataset.k==='outro'){const on=!cur?.outros;if(on&&!cat.multi)s=[];if(on&&cat.multi)s=s.filter(x=>cat.ops.find(q=>q.t===x)?.c!=='N/A');
-      await salvarReg(v,it,{outros:on,situacao:s,conformidade:s.length?confDe(s,cat):null,confManual:false});const y=window.scrollY;await itemView(vid,idx);window.scrollTo(0,y);if(on)$('#desc')?.focus();return}
+      const c0={...cur,outros:on,situacao:s,confManual:false};await salvarReg(v,it,{outros:on,situacao:s,conformidade:on?(compProb(c0).length||c0.qtdProb>0?'Não':null):confAuto(c0,cat),confManual:false});const y=window.scrollY;await itemView(vid,idx);window.scrollTo(0,y);if(on)$('#desc')?.focus();return}
     const o=cat.ops[+b.dataset.k];let outros=!!cur?.outros;if(!cat.multi||o.c==='N/A')outros=false;
     if(cat.multi){if(s.includes(o.t))s=s.filter(x=>x!==o.t);else if(o.c==='N/A')s=[o.t];else s=[...s.filter(x=>cat.ops.find(q=>q.t===x)?.c!=='N/A'),o.t]}else s=s.includes(o.t)&&s.length===1?[]:[o.t];
-    s=cat.ops.filter(q=>s.includes(q.t)).map(q=>q.t);await salvarReg(v,it,{situacao:s,outros,conformidade:confDe(s,cat),confManual:false});
+    s=cat.ops.filter(q=>s.includes(q.t)).map(q=>q.t);await salvarReg(v,it,{situacao:s,outros,conformidade:confAuto({...cur,situacao:s,outros,confManual:false},cat),confManual:false});
     const y=window.scrollY;await itemView(vid,idx);window.scrollTo(0,y)});
   const foto=async gal=>{if(fotos.length>=MAXF)return toast(`Máximo de ${MAXF} fotos por item`);const fP=pickFile('image/*',!gal);const posP=getPos();const f=await fP;if(!f)return;$('#gps').textContent='Processando foto e posição…';
     const pos=await posP,now=new Date();
@@ -351,6 +384,24 @@ async function itemView(vid,idx){
     const fs=fotosDe(await DB.get('registros',v.id+'|'+it.id));fs.push({id:fid,em:now.toISOString(),lat:pos?.lat??null,lon:pos?.lon??null,acc:pos?.acc??null});
     await salvarDesc();await salvarReg(v,it,{fotos:fs});
     if(!pos)toast('Foto salva sem GPS (sinal indisponível)');itemView(vid,idx)};
+  const refazer=async()=>{const y=scrollY;await itemView(vid,idx);scrollTo(0,y)};
+  const salvarExtra=async f=>{await salvarDesc();const cur=(await DB.get('registros',v.id+'|'+it.id))||{};const n={...cur};f(n);
+    const mc=Math.max(0,...compProb(n).map(([k,x])=>x));if(qtdLigada(it)&&mc>(n.qtdProb||0))n.qtdProb=mc;
+    if(n.qtd!=null&&n.qtdProb!=null&&n.qtdProb>n.qtd)n.qtd=n.qtdProb;
+    await salvarReg(v,it,{qtd:n.qtd??null,qtdProb:n.qtdProb??null,comp:n.comp||{},conformidade:confAuto(n,cat)});await refazer()};
+  const num=x=>x===''||x==null||isNaN(+x)?null:Math.max(0,Math.round(+x));
+  $$('[data-st]').forEach(b=>b.onclick=()=>{const i=$('#'+b.dataset.st),min=+i.min||0,cur=num(i.value);i.value=Math.max(min,cur==null?(+b.dataset.d>0?Math.max(min,1):min):cur+(+b.dataset.d));i.dispatchEvent(new Event('change'))});
+  if($('#qT'))$('#qT').onchange=e=>salvarExtra(n=>{n.qtd=num(e.target.value)});
+  if($('#qP'))$('#qP').onchange=e=>salvarExtra(n=>{n.qtdProb=num(e.target.value)});
+  const comps=compsDe(it);
+  $$('.cmp .tg button').forEach(b=>b.onclick=()=>salvarExtra(n=>{const c=comps[+b.dataset.c],m={...(n.comp||{})},cur=m[c];
+    if(b.dataset.v==='ok')m[c]=cur==='ok'?undefined:'ok';else if(b.dataset.v==='nt')m[c]=cur==='nt'?undefined:'nt';else m[c]=typeof cur==='number'?undefined:1;
+    if(m[c]===undefined)delete m[c];n.comp=m}));
+  $$('.cmpn input').forEach(i=>i.onchange=()=>salvarExtra(n=>{const c=comps[+i.id.slice(2)];n.comp={...(n.comp||{}),[c]:Math.max(1,num(i.value)||1)}}));
+  if($('#cOk'))$('#cOk').onclick=()=>salvarExtra(n=>{const m={...(n.comp||{})};comps.forEach(c=>{if(m[c]===undefined)m[c]='ok'});n.comp=m});
+  if($('#vRec'))$('#vRec').onclick=()=>gravarVideo(v,it,()=>itemView(vid,idx));
+  if($('#vDel'))$('#vDel').onclick=async()=>{if(!await confirmar('Apagar o vídeo?','O vídeo será apagado deste item.','Apagar',true))return;const cur=await DB.get('registros',v.id+'|'+it.id),id=cur?.video?.id;
+    await salvarReg(v,it,{video:null});if(id&&!(await DB.all('registros')).some(x=>x.video?.id===id))await apagarFoto(id);refazer()};
   $$('.fdel').forEach(b=>b.onclick=async()=>{if(!await confirmar('Apagar esta foto?',irmaos.length?'A foto também sai dos itens ligados a este elemento.':'A foto será apagada deste item.','Apagar',true))return;
     await salvarDesc();const fs=fotosDe(await DB.get('registros',v.id+'|'+it.id)),[f]=fs.splice(+b.dataset.d,1);await salvarReg(v,it,{fotos:fs});if(f&&!await fotoEmUso(f.id))await apagarFoto(f.id);const y=scrollY;await itemView(vid,idx);scrollTo(0,y)});
   $$('.fth img').forEach(im=>im.onclick=()=>{const k=+im.dataset.z,m=openModal(`<img src="${im.src}" class="foto" alt=""><div class="actions">${k?'<button class="btn sec" id="zP">Tornar principal</button>':''}<button class="btn ghost" id="zX">Fechar</button></div>`);
@@ -401,6 +452,33 @@ async function concluir(vid){
   $('#cS',m).onclick=async()=>{v.status='concluida';v.concluidaEm=agora();await DB.put('vistorias',v);
     const m2=openModal(`<h3>Vistoria concluída ✓</h3><p class="small muted">Exporte agora o Excel com as fotos ou depois, pela tela inicial.</p><div class="actions col"><button class="btn" id="cE">Exportar Excel</button><button class="btn ghost" id="cH">Ir para o início</button></div>`);
     $('#cE',m2).onclick=()=>{closeModal();home();exportar([vid])};$('#cH',m2).onclick=()=>{closeModal();home()}};
+}
+
+/* ---------- vídeo curto (gravado no app em qualidade reduzida) ---------- */
+async function gravarVideo(v,it,depois){
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)return toast('Este celular não permite gravar vídeo pelo app',3500);
+  const mime=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported?.(t))||'';
+  const m=openModal(`<h3>Vídeo curto</h3><div id="rec"><video id="rv" autoplay muted playsinline></video><div class="rec-t" id="rt">00:00 / 00:${MAXV}</div>
+    <div class="actions col" id="rA"><button class="btn danger" id="rS" disabled>● Gravar</button><button class="btn ghost" id="rX">Cancelar</button></div></div>`);
+  let stream=null,rec=null,tm=null,t0=0,blob=null,url=null;
+  const parar=()=>{clearInterval(tm);try{rec&&rec.state!=='inactive'&&rec.stop()}catch(e){}stream?.getTracks().forEach(t=>t.stop());stream=null};
+  window.__fechar=()=>{parar();if(url)URL.revokeObjectURL(url)};
+  $('#rX',m).onclick=closeModal;
+  const vc={facingMode:'environment',width:{ideal:854},height:{ideal:480},frameRate:{ideal:24,max:30}};
+  try{stream=await navigator.mediaDevices.getUserMedia({video:vc,audio:true})}catch(e){try{stream=await navigator.mediaDevices.getUserMedia({video:vc,audio:false})}catch(e2){closeModal();return toast('Câmera não liberada para vídeo. Verifique a permissão do navegador.',4000)}}
+  if(!$('#rv'))return parar();$('#rv').srcObject=stream;$('#rS').disabled=false;
+  $('#rS').onclick=()=>{const ch=[];try{rec=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:700000,audioBitsPerSecond:32000})}catch(e){rec=new MediaRecorder(stream)}
+    rec.ondataavailable=e=>e.data.size&&ch.push(e.data);
+    rec.onstop=()=>{const tipo=(rec.mimeType||mime||'video/webm').split(';')[0];blob=new Blob(ch,{type:tipo});const dur=Math.max(1,Math.round((Date.now()-t0)/1000));stream?.getTracks().forEach(t=>t.stop());
+      const pv=$('#rv');if(!pv)return;url=URL.createObjectURL(blob);pv.srcObject=null;pv.muted=false;pv.controls=true;pv.src=url;$('#rt').classList.remove('on');$('#rt').textContent=`${dur} s · ${(blob.size/1048576).toFixed(1).replace('.',',')} MB`;
+      $('#rA').innerHTML='<button class="btn" id="rU">Usar este vídeo</button><button class="btn sec" id="rN">Gravar de novo</button><button class="btn ghost" id="rC">Cancelar</button>';
+      $('#rC').onclick=closeModal;$('#rN').onclick=()=>{closeModal();gravarVideo(v,it,depois)};
+      $('#rU').onclick=async()=>{const id=uid();try{await DB.put('fotos',{id,blob,kind:'video',mime:tipo})}catch(e){closeModal();return toast('Sem espaço para salvar o vídeo. Use "Liberar espaço".',4000)}
+        const cur=await DB.get('registros',v.id+'|'+it.id),old=cur?.video?.id;await salvarReg(v,it,{video:{id,em:agora(),dur,mime:tipo}});
+        if(old&&!(await DB.all('registros')).some(x=>x.video?.id===old))await apagarFoto(old);window.__fechar=null;if(url)URL.revokeObjectURL(url);closeModal();toast('Vídeo salvo');depois&&depois()}};
+    t0=Date.now();rec.start(1000);$('#rt').classList.add('on');$('#rA').innerHTML='<button class="btn danger" id="rP">■ Parar</button>';
+    $('#rP').onclick=()=>{clearInterval(tm);rec.stop()};
+    tm=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);const e=$('#rt');if(e)e.textContent=`00:${String(s).padStart(2,'0')} / 00:${MAXV}`;if(s>=MAXV){clearInterval(tm);rec.state!=='inactive'&&rec.stop()}},250)};
 }
 
 /* ---------- mapa do terminal ---------- */
@@ -455,6 +533,7 @@ async function editarItem(item,ctx={}){
    <p class="small muted" id="fH"></p>
    <label>Mesmo elemento que (opcional)<select id="fL"></select></label><p class="small muted" style="margin:4px 0 0">Use quando o mesmo elemento aparece em outro ponto ou piso: ao vistoriar um, o outro recebe o mesmo registro.</p>
    <label>Identificação (opcional)<input id="fI" value="${esc(item?.identificacao||'')}" placeholder="Ex.: Extintor 02, lado norte"></label>
+   <label class="chk"><input type="checkbox" id="fQ" ${qtdLigada(item||{tipo:''})?'checked':''}> Informar quantidade (total e quantos com problema)</label>
    ${item?`<label class="chk"><input type="checkbox" id="fA" ${item.ativo!==false?'checked':''}> Item ativo (aparece nas vistorias)</label>`:''}
    <div class="actions"><button class="btn ghost" id="fX">Cancelar</button><button class="btn" id="fS">Salvar</button></div>`);
   const sc=$('#fC',m);let manual=!!item;sc.onchange=async()=>{manual=true;if(sc.value==='__nova'){const n=(prompt('Nome da nova categoria:')||'').trim();if(!n){sc.value='';return}
@@ -463,14 +542,15 @@ async function editarItem(item,ctx={}){
     $('#fL',m).innerHTML='<option value="">Não (elemento único)</option>'+op.map(x=>`<option value="${x.id}" ${x.id===atual?'selected':''}>${esc(x.ponto)}${x.identificacao?' · '+esc(x.identificacao):''}</option>`).join('');$('#fL',m).closest('label').style.display=op.length?'':'none';$('#fL',m).closest('label').nextElementSibling.style.display=op.length?'':'none'};fl();$('#fT',m).addEventListener('change',fl);
   const hint=()=>{const c=CATALOGO_MAP[normTipo($('#fT',m).value)];$('#fH',m).textContent=c?`✓ Tipo da ficha padrão: ${c.ops.length} situações prontas para escolher.`:'Tipo livre: a avaliação será Conforme / Não conforme / N/A com comentário.'};hint();
   $('#fT',m).addEventListener('input',hint);
+  $('#fT',m).addEventListener('change',e=>{if(!item)$('#fQ',m).checked=!!QUANTIDADE[normTipo(e.target.value)]});
   $('#fT',m).oninput=e=>{if(manual)return;const t=e.target.value.toLowerCase().trim();const c=CATALOGO_MAP[normTipo(t)]?.cat||aprend[t]||TIPO_CAT[t];if(c){if(![...sc.options].some(o=>o.value===c)){const o=document.createElement('option');o.textContent=c;sc.insertBefore(o,sc.lastElementChild)}sc.value=c}};
   if($('#fM',m))$('#fM',m).onchange=e=>{const fp=$('#fP',m),antigo=nomeAmb(term,mk);if(e.target.value&&(!fp.value.trim()||fp.value===antigo||fp.value===ctx.pontoSugerido))fp.value=nomeAmb(term,e.target.value)};
   $('#fX',m).onclick=closeModal;
   $('#fS',m).onclick=async()=>{const mapaKey=$('#fM',m)?($('#fM',m).value||null):(item?.mapaKey??null);const ponto=$('#fP',m).value.trim(),tipo=$('#fT',m).value.trim(),categoria=sc.value;
     if(!ponto)return toast('Informe o ponto de referência');if(!tipo)return toast('Informe o tipo do item');if(!categoria||categoria==='__nova')return toast('Escolha a categoria');
-    let o;if(item){o={...item,ponto,tipo,categoria,identificacao:$('#fI',m).value.trim(),ativo:$('#fA',m).checked,mapaKey}}
+    let o;if(item){o={...item,ponto,tipo,categoria,identificacao:$('#fI',m).value.trim(),ativo:$('#fA',m).checked,mapaKey,qtd:$('#fQ',m).checked}}
     else{let ordem;if(ctx.depoisDe){const k=todos.findIndex(i=>i.id===ctx.depoisDe.id),prox=todos[k+1];ordem=prox?(ctx.depoisDe.ordem+prox.ordem)/2:ctx.depoisDe.ordem+1}else ordem=todos.length?todos[todos.length-1].ordem+1:1;
-      o={id:uid(),localId,ponto,tipo,categoria,identificacao:$('#fI',m).value.trim(),ordem,ativo:true,mapaKey,criadoEm:agora()}}
+      o={id:uid(),localId,ponto,tipo,categoria,identificacao:$('#fI',m).value.trim(),ordem,ativo:true,mapaKey,qtd:$('#fQ',m).checked,criadoEm:agora()}}
     const alvo=$('#fL',m).value;if(alvo){const t=await DB.get('itens',alvo);const g=t.grupo||o.grupo||('g-'+uid());if(t.grupo!==g){t.grupo=g;await DB.put('itens',t)}o.grupo=g}else if(item?.grupo)o.grupo=null;
     await DB.put('itens',o);closeModal();toast('Item salvo');ctx.onSave&&ctx.onSave(o)};
 }
@@ -494,7 +574,7 @@ async function cadastroView(localId){
 async function novoLocal(){const n=(prompt('Nome do novo local:')||'').trim();if(!n)return;const id=uid();await DB.put('locais',{id,nome:n});cadastroView(id)}
 
 /* ---------- exportação ---------- */
-const COLS=['Local de vistoria','Data','Categoria','Tipo do item','Identificação','Conformidade','Situação encontrada','Foto','Fotos adicionais','ID vistoriador','Posição (ponto de referência)','Latitude','Longitude','Precisão GPS (m)','Hora da foto','Foto anterior','Data da vistoria anterior','Conformidade anterior','Situação anterior','ID item','ID vistoria'];
+const COLS=['Local de vistoria','Data','Categoria','Tipo do item','Identificação','Conformidade','Situação encontrada','Quantidade','Qtd. com problema','Componentes com problema','Foto','Vídeo','Fotos adicionais','ID vistoriador','Posição (ponto de referência)','Latitude','Longitude','Precisão GPS (m)','Hora da foto','Foto anterior','Data da vistoria anterior','Conformidade anterior','Situação anterior','ID item','ID vistoria'];
 const serial=iso=>{const [y,m,d]=iso.split('-').map(Number);return (Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5};
 function libs(){if(!window.XLSX||!window.JSZip){toast('Bibliotecas ainda carregando, tente de novo');return false}return true}
 function folha(rows,cols,larg){
@@ -502,7 +582,7 @@ function folha(rows,cols,larg){
   const range=XLSX.utils.decode_range(ws['!ref']||'A1');
   rows.forEach((r,i)=>cols.forEach((c,j)=>{const a=XLSX.utils.encode_cell({r:i+1,c:j}),cell=ws[a];if(!cell)return;
     if((c==='Data'||c==='Data da vistoria anterior')&&r[c]){ws[a]={t:'n',v:serial(r[c]),z:'dd/mm/yyyy'}}
-    if((c==='Foto'||c==='Foto anterior')&&r[c]){cell.l={Target:'fotos/'+r[c],Tooltip:'Abrir foto'}}}));
+    if((c==='Foto'||c==='Foto anterior'||c==='Vídeo')&&r[c]){cell.l={Target:'fotos/'+r[c],Tooltip:c==='Vídeo'?'Abrir vídeo':'Abrir foto'}}}));
   ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:range.e.r,c:cols.length-1}})};
   return ws;
 }
@@ -511,6 +591,8 @@ async function exportar(vids){
   const zip=new JSZip(),pasta=zip.folder('fotos');const L=mapById(await DB.all('locais')),I=mapById(await DB.all('itens')),VM=mapById(await DB.all('vistorias'));
   const vists=vids.map(id=>VM[id]).filter(Boolean).sort((a,b)=>(a.data+a.criadaEm).localeCompare(b.data+b.criadaEm));
   const nomes={},rows=[],resumo=[];
+  const nomeVideo=async(r,v)=>{const vd=r?.video;if(!vd)return '';if(nomes[vd.id])return nomes[vd.id];const f=await DB.get('fotos',vd.id);if(!f)return '';
+    const n=`${v.data}_${slug(L[v.localId]?.nome)}_${slug(r.ponto)}_${slug(r.tipo)}_${vd.id.slice(-5)}.${extVideo(f.mime||vd.mime)}`;pasta.file(n,f.blob);return nomes[vd.id]=n};
   const nomeFoto=async reg=>{if(!reg?.fotoId)return '';if(nomes[reg.fotoId])return nomes[reg.fotoId];
     const n=`${reg.data}_${slug(L[reg.localId]?.nome)}_${slug(reg.ponto)}_${slug(reg.tipo)}_${reg.fotoId.slice(-5)}.jpg`;const f=await DB.get('fotos',reg.fotoId);if(f)pasta.file(n,f.blob);return nomes[reg.fotoId]=n};
   for(const v of vists){
@@ -518,15 +600,15 @@ async function exportar(vids){
     const itens=Object.values(I).filter(i=>i.localId===v.localId&&(i.ativo!==false||rm[i.id])).sort((a,b)=>a.ordem-b.ordem);
     const porCat={};
     for(const it of itens){const r=rm[it.id],src=r||it,prev=await anterior(it,v,VM);
-      rows.push({'Local de vistoria':L[v.localId]?.nome||'','Data':v.data,'Categoria':src.categoria,'Tipo do item':src.tipo,'Identificação':src.identificacao||'','Conformidade':r?.conformidade||'Pendente','Situação encontrada':sitTxt(r),'Foto':await nomeFoto(r&&{...r,data:v.data,localId:v.localId}),'Fotos adicionais':(await Promise.all(fotosDe(r).slice(1).map(f=>nomeFoto({...r,fotoId:f.id,data:v.data,localId:v.localId})))).join('; '),'ID vistoriador':v.vistoriador,'Posição (ponto de referência)':src.ponto,
+      rows.push({'Local de vistoria':L[v.localId]?.nome||'','Data':v.data,'Categoria':src.categoria,'Tipo do item':src.tipo,'Identificação':src.identificacao||'','Conformidade':r?.conformidade||'Pendente','Situação encontrada':sitTxt(r),'Quantidade':r?.qtd??'','Qtd. com problema':r?.qtd!=null?(r.qtdProb??0):'','Componentes com problema':compTxt(r),'Vídeo':await nomeVideo(r,v),'Foto':await nomeFoto(r&&{...r,data:v.data,localId:v.localId}),'Fotos adicionais':(await Promise.all(fotosDe(r).slice(1).map(f=>nomeFoto({...r,fotoId:f.id,data:v.data,localId:v.localId})))).join('; '),'ID vistoriador':v.vistoriador,'Posição (ponto de referência)':src.ponto,
         'Latitude':r?.lat??'','Longitude':r?.lon??'','Precisão GPS (m)':r?.acc!=null?Math.round(r.acc):'','Hora da foto':r?.fotoEm?new Date(r.fotoEm).toLocaleTimeString('pt-BR'):'',
         'Foto anterior':await nomeFoto(prev),'Data da vistoria anterior':prev?.data||'','Conformidade anterior':prev?.conformidade||'','Situação anterior':sitTxt(prev),'ID item':it.id,'ID vistoria':v.id});
       const k=src.categoria||'Outros',c=porCat[k]||(porCat[k]={i:0,s:0,n:0,na:0,p:0});c.i++;const cf=r?.conformidade;if(cf==='Sim')c.s++;else if(cf==='Não')c.n++;else if(cf==='N/A')c.na++;else c.p++}
     for(const [k,c] of Object.entries(porCat))resumo.push({'Local de vistoria':L[v.localId]?.nome||'','Data':v.data,'ID vistoriador':v.vistoriador,'Categoria':k,'Itens':c.i,'Conformes':c.s,'Não conformes':c.n,'N/A':c.na,'Pendentes':c.p,'% conformidade':c.s+c.n?Math.round(c.s/(c.s+c.n)*1000)/10:''});
   }
-  const larg={'Local de vistoria':22,'Fotos adicionais':40,'Situação encontrada':50,'Situação anterior':40,'Foto':40,'Foto anterior':40,'Posição (ponto de referência)':24,'Tipo do item':18,'Categoria':20};
+  const larg={'Local de vistoria':22,'Componentes com problema':40,'Vídeo':40,'Fotos adicionais':40,'Situação encontrada':50,'Situação anterior':40,'Foto':40,'Foto anterior':40,'Posição (ponto de referência)':24,'Tipo do item':18,'Categoria':20};
   const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,folha(rows.filter(r=>r.Conformidade==='Não'),COLS.slice(0,18),larg),'Inconformidades');
+  XLSX.utils.book_append_sheet(wb,folha(rows.filter(r=>r.Conformidade==='Não'),COLS.slice(0,22),larg),'Inconformidades');
   XLSX.utils.book_append_sheet(wb,folha(rows,COLS,larg),'Registros');
   XLSX.utils.book_append_sheet(wb,folha(resumo,['Local de vistoria','Data','ID vistoriador','Categoria','Itens','Conformes','Não conformes','N/A','Pendentes','% conformidade'],larg),'Resumo por categoria');
   const base=vists.length===1?`Vistoria_${slug(L[vists[0].localId]?.nome)}_${vists[0].data}`:`Vistorias_${hoje()}`;
@@ -592,15 +674,15 @@ async function liberarEspaco(){
   toast('Calculando espaço…',4000);
   const [vists,locais,regs,itens,fotos]=await Promise.all([DB.all('vistorias'),DB.all('locais'),DB.all('registros'),DB.all('itens'),DB.all('fotos')]);
   const L=mapById(locais),tam=Object.fromEntries(fotos.map(f=>[f.id,f.blob?.size||0]));
-  const usadas=new Set([...regs.flatMap(r=>fotosDe(r).map(f=>f.id)),...itens.map(i=>i.ref?.fotoId)].filter(Boolean));
+  const usadas=new Set([...regs.flatMap(r=>fotosDe(r).map(f=>f.id)),...regs.map(r=>r.video?.id),...itens.map(i=>i.ref?.fotoId)].filter(Boolean));
   const orfas=fotos.filter(f=>!usadas.has(f.id)),tOrf=orfas.reduce((a,f)=>a+tam[f.id],0);
-  const porV={};regs.forEach(r=>fotosDe(r).forEach(f=>{const x=porV[r.vistoriaId]||(porV[r.vistoriaId]={n:0,b:0,s:new Set()});if(x.s.has(f.id))return;x.s.add(f.id);x.n++;x.b+=tam[f.id]||0}));
+  const porV={};regs.forEach(r=>[...fotosDe(r),...(r.video?[r.video]:[])].forEach(f=>{const x=porV[r.vistoriaId]||(porV[r.vistoriaId]={n:0,b:0,s:new Set()});if(x.s.has(f.id))return;x.s.add(f.id);x.n++;x.b+=tam[f.id]||0}));
   const tRef=itens.reduce((a,i)=>a+(i.ref?.fotoId&&!regs.some(r=>fotosDe(r).some(f=>f.id===i.ref.fotoId))?tam[i.ref.fotoId]||0:0),0);
   vists.sort((a,b)=>(a.data+a.criadaEm).localeCompare(b.data+b.criadaEm));
   let est='';try{const e=await navigator.storage.estimate();est=`${MB(e.usage)} usados de ${MB(e.quota)} disponíveis para o app`}catch(e){}
   $('#toast').classList.remove('on');
   const m=openModal(`<h3>Liberar espaço</h3><p class="small muted">${est}</p>
-   <div class="sum"><span>Fotos das vistorias</span><b>${MB(Object.values(porV).reduce((a,x)=>a+x.b,0))}</b><span>Fotos de referência importadas</span><b>${MB(tRef)}</b><span>Arquivos sem uso</span><b>${MB(tOrf)}</b></div>
+   <div class="sum"><span>Fotos e vídeos das vistorias</span><b>${MB(Object.values(porV).reduce((a,x)=>a+x.b,0))}</b><span>Fotos de referência importadas</span><b>${MB(tRef)}</b><span>Arquivos sem uso</span><b>${MB(tOrf)}</b></div>
    <div class="lbl">Escolha as vistorias para apagar deste celular</div>
    ${vists.length?vists.map(v=>{const x=porV[v.id]||{n:0,b:0},salvo=v.exportadaEm||v.backupEm;return `<label class="li" style="cursor:pointer"><input type="checkbox" data-v="${v.id}" style="width:22px;height:22px;flex:0 0 22px"><div class="tx"><b>${esc(L[v.localId]?.nome||'?')} · ${fmtData(v.data)}</b><span class="small ${salvo?'muted':''}" ${salvo?'':'style="color:var(--nao)"'}>${x.n} foto(s) · ${MB(x.b)} · ${v.status==='concluida'?'concluída':'em andamento'} · ${salvo?'exportada em '+fmtData((v.exportadaEm||v.backupEm).slice(0,10)):'⚠ ainda não exportada'}</span></div></label>`}).join(''):'<p class="small muted">Nenhuma vistoria salva.</p>'}
    <label class="chk"><input type="checkbox" id="lRef" checked> Manter a foto mais recente de cada item como referência para a próxima vistoria (recomendado)</label>
@@ -621,7 +703,7 @@ async function apagarVistorias(ids,manterRef){
       if(best&&!best.importada&&del.has(best.vistoriaId)){const velha=it.ref?.fotoId;
         it.ref={fotoId:best.fotoId,arquivo:null,data:best.data,vistoriador:best.vistoriador||'',conformidade:best.conformidade||null,situacao:best.situacao||[],outros:!!best.outros,descricao:best.descricao||'',vistoriaId:best.vistoriaId};
         await DB.put('itens',it);manter.add(best.fotoId);n++;if(velha&&velha!==best.fotoId)await apagarFoto(velha)}}}
-  for(const id of ids){for(const r of await DB.by('registros','vistoriaId',id)){for(const f of fotosDe(r))if(!manter.has(f.id))await apagarFoto(f.id);await DB.del('registros',r.id)}await DB.del('vistorias',id)}
+  for(const id of ids){for(const r of await DB.by('registros','vistoriaId',id)){for(const f of fotosDe(r))if(!manter.has(f.id))await apagarFoto(f.id);if(r.video?.id)await apagarFoto(r.video.id);await DB.del('registros',r.id)}await DB.del('vistorias',id)}
   if(!manterRef)for(const it of await DB.all('itens'))if(it.ref?.fotoId){await apagarFoto(it.ref.fotoId);delete it.ref;await DB.put('itens',it)}
   try{const e=JSON.parse(localStorage.getItem('estado')||'null');if(e?.vid&&del.has(e.vid))localStorage.removeItem('estado')}catch(e){}
   return n;
@@ -630,7 +712,7 @@ async function apagarVistorias(ids,manterRef){
 async function backup(){
   if(!libs())return;toast('Gerando backup…',6000);const zip=new JSZip(),dados={versao:1,geradoEm:agora()};
   for(const s of ['locais','itens','vistorias','registros','config'])dados[s]=await DB.all(s);
-  zip.file('dados.json',JSON.stringify(dados));const fp=zip.folder('fotos');for(const f of await DB.all('fotos'))fp.file(f.id+'.jpg',f.blob);
+  zip.file('dados.json',JSON.stringify(dados));const fp=zip.folder('fotos');for(const f of await DB.all('fotos'))fp.file(f.id+'.'+(f.kind==='video'?extVideo(f.mime):'jpg'),f.blob);
   const bz=await zip.generateAsync({type:'blob',compression:'STORE'});for(const v of await DB.all('vistorias')){v.backupEm=agora();await DB.put('vistorias',v)}await setCfg('ultimoBackup',agora());entregar(bz,`Backup_vistorias_${hoje()}.zip`,'application/zip');
 }
 async function restaurar(){
@@ -638,7 +720,8 @@ async function restaurar(){
   try{const zip=await JSZip.loadAsync(f),dados=JSON.parse(await zip.file('dados.json').async('string'));
     if(!await confirmar('Restaurar backup?',`Backup de ${new Date(dados.geradoEm).toLocaleString('pt-BR')}: ${dados.vistorias.length} vistoria(s), ${dados.itens.length} item(ns). Os dados serão mesclados com os deste aparelho.`,'Restaurar'))return;
     for(const s of ['locais','itens','vistorias','registros','config'])for(const o of dados[s]||[])await DB.put(s,o);
-    for(const n of Object.keys(zip.files).filter(n=>n.startsWith('fotos/')&&n.endsWith('.jpg'))){const b=await zip.file(n).async('blob');await DB.put('fotos',{id:n.slice(6,-4),blob:new Blob([b],{type:'image/jpeg'})})}
+    for(const n of Object.keys(zip.files).filter(n=>n.startsWith('fotos/')&&/\.(jpg|mp4|webm)$/.test(n))){const b=await zip.file(n).async('blob'),ext=n.split('.').pop(),id=n.slice(6,-(ext.length+1));
+      await DB.put('fotos',ext==='jpg'?{id,blob:new Blob([b],{type:'image/jpeg'})}:{id,kind:'video',mime:'video/'+ext,blob:new Blob([b],{type:'video/'+ext})})}
     toast('Backup restaurado');home();
   }catch(e){console.error(e);toast('Arquivo de backup inválido')}
 }

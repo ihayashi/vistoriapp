@@ -133,3 +133,18 @@ function itensDoMapa(termId,ficha){
     for(const t of tipos){const x=its.filter(o=>o.tipo===t);if(x.length>1)x.forEach(o=>o.grupo=`g-${g[0]}-${normTipo(t).replace(/[^a-z0-9]+/g,'-').slice(0,24)}`)}}
   return [...gerais,...out,...equipe.map(t=>({ponto:'Equipe',tipo:t,mapaKey:null}))];
 }
+
+// Componentes dos blocos (marcados um a um: OK / com problema / não tem)
+const CABINE=['Vaso sanitário','Assento / tampa','Descarga / registro','Suporte de papel higiênico','Porta e trinco','Divisória','Lixeira','Cabide'];
+const COMPONENTES={
+ 'banheiro de uso geral':CABINE,
+ 'banheiro acessivel':[...CABINE,'Barras de apoio','Botão / alarme de emergência'],
+ 'banheiros dos funcionarios':CABINE,
+ 'lavatorios (pias)':['Cuba / pia','Torneira','Saboneteira','Papel toalha / secador','Espelho','Lixeira','Bancada'],
+ 'mictorios':['Mictório','Descarga / sensor','Divisória'],
+ 'fraldario':['Trocador','Saboneteira','Papel toalha','Lixeira']
+};
+// Itens com quantidade (total e quantos com problema) e a unidade contada
+const QUANTIDADE={'banheiro de uso geral':'cabines','banheiro acessivel':'cabines','banheiros dos funcionarios':'cabines','lavatorios (pias)':'pias','mictorios':'mictórios',
+ 'lixeiras':'lixeiras','bancos e assentos':'assentos','extintor':'extintores','catracas e acesso de cadeirante':'catracas','monitores':'monitores',
+ 'maquina de venda de bilhetes':'máquinas','totem de informacao e reclamacoes':'totens','iluminacao':'luminárias','guiches':'guichês','bebedouros':'bebedouros','chuveiros':'chuveiros'};
