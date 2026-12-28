@@ -1,3 +1,5 @@
+// Versão do catálogo: ao mudar nomes ou itens, aumente; o app reorganiza os itens no próximo uso
+var CAT_VER='v15';
 // Catálogo de tipos de item com as situações padrão das fichas de vistoria SEINFRA
 // (Estação, Terminal, TERGIP) e do Formulário de Inspeção de Terminais.
 // Cada situação tem uma conformidade: S = Conforme, N = Não conforme, A = Não se aplica.

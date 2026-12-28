@@ -94,7 +94,10 @@ label.chk{display:flex;gap:10px;align-items:center}label.chk input{width:22px;he
 .stp input{width:64px;text-align:center;padding:8px}.qrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0}
 .cerr{grid-column:1/-1;background:#fdf3f2;border-radius:10px;padding:8px 10px;margin:-2px 0 6px}.cerr .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .cerr .chip{min-height:36px;padding:0 12px;border-radius:18px;border:2px solid var(--bd);background:#fff;font:600 13px system-ui,sans-serif;color:var(--txt);cursor:pointer}.cerr .chip.on{background:var(--nao);border-color:var(--nao);color:#fff}
-.cerr .qeo,.cerr .ceo{width:100%;box-sizing:border-box;min-height:40px;border:1px solid var(--bd);border-radius:9px;padding:6px 10px;font:14px system-ui,sans-serif}.cerr .cmpn{margin-top:6px}
+.cerr .chip[data-on="1"]{background:var(--nao);border-color:var(--nao);color:#fff}
+.dlist{margin:6px 0 2px}.drow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #f0dad7;font-size:14px}.drow:last-child{border-bottom:0}.drow.on span{color:var(--nao);font-weight:700}
+.drow .stp button{width:34px;height:34px;font-size:17px}.drow .stp input{width:52px;padding:6px}
+.cerr .ceo{width:100%;box-sizing:border-box;min-height:40px;border:1px solid var(--bd);border-radius:9px;padding:6px 10px;font:14px system-ui,sans-serif}.cerr .cmpn{margin-top:6px}
 .cmpn{grid-column:1/-1;display:flex;align-items:center;gap:8px;justify-content:flex-end;font-size:13px;color:var(--mut);margin-top:-4px}
 .cmpn .stp button{width:34px;height:34px;font-size:17px}.cmpn .stp input{width:52px;padding:6px}
 #rec video{width:100%;border-radius:10px;background:#000;max-height:55vh}.rec-t{font:700 18px system-ui;text-align:center;margin:8px 0}.rec-t.on{color:var(--nao)}
@@ -217,8 +220,9 @@ async function desdobrarPcd(it){const todos=await itensDoLocal(it.localId),pcdPo
 const unidadeDe=it=>QUANTIDADE[normTipo(it.tipo)]||'unidades';
 const qtdLigada=it=>it.qtd!==undefined&&it.qtd!==null?!!it.qtd:!!QUANTIDADE[normTipo(it.tipo)];
 const compProb=r=>Object.entries(r?.comp||{}).filter(([k,x])=>typeof x==='number'&&x>0);
-const errTxt=(r,k)=>{const e=r?.compErro?.[k];if(!e)return '';const l=[...(e.e||[]),...(e.obs?.trim()?[e.obs.trim()]:[])];return l.length?': '+l.join(', '):''};
-const qtdErroTxt=r=>{const e=r?.qtdErro;if(!e||!(r.qtdProb>0))return '';return [...(e.e||[]),...(e.obs?.trim()?[e.obs.trim()]:[])].join(', ')};
+const listaErro=e=>[...(e.e||[]).map(x=>e.n?.[x]>0?`${x} (${e.n[x]})`:x),...(e.obs?.trim()?[e.obs.trim()]:[])];
+const errTxt=(r,k)=>{const e=r?.compErro?.[k];if(!e)return '';const l=listaErro(e);return l.length?': '+l.join(', '):''};
+const qtdErroTxt=r=>{const e=r?.qtdErro;if(!e||!(r.qtdProb>0))return '';return listaErro(e).join(', ')};
 const compTxt=r=>compProb(r).map(([k,n])=>(n>1?`${k} (${n})`:k)+errTxt(r,k)).join('; ');
 const qtdTxt=(r,it)=>r?.qtd!=null?`${r.qtd} ${unidadeDe(it)}${r.qtdProb?`, ${r.qtdProb} com problema`:''}`:'';
 const extVideo=m=>/mp4/.test(m||'')?'mp4':'webm';
@@ -257,7 +261,7 @@ async function semearLocais(){if(await cfg('seed-locais-v1',false))return;const 
     await DB.put('locais',{id,nome,ordem:i+1});await carregarFicha(id,fichaSugerida(nome),true);const l=await DB.get('locais',id);l.ordem=i+1;await DB.put('locais',l)}
   await setCfg('seed-locais-v1',true)}
 // Terminais com mapa: troca a lista da ficha por itens ligados aos ambientes do mapa (IDs fixos, iguais em todos os celulares)
-async function semearMapas(){if(await cfg('seed-mapas-v14',false))return;await garantirCats();
+async function semearMapas(){if(await cfg('seed-mapas-'+(typeof CAT_VER!=='undefined'?CAT_VER:'v14'),false))return;await garantirCats();
   const ch3=(k,p,t)=>(k||'')+'|'+String(p).replace('Sanitário acessível','Sanitário PCD')+'|'+normTipo(t),ch2=(k,t)=>(k||'')+'|'+normTipo(t),usadoAlgures=async it=>(await DB.by('registros','itemId',it.id)).length||it.ref;
   for(const [lid,term] of Object.entries(MAPA_DO_LOCAL)){const l=await DB.get('locais',lid);if(!l)continue;
     const novos=itensDoMapa(term,l.ficha||fichaSugerida(l.nome));if(!novos.length)continue;const exist=await DB.by('itens','localId',lid);
@@ -276,7 +280,7 @@ async function semearMapas(){if(await cfg('seed-mapas-v14',false))return;await g
     for(const it of exist)if(it.mapaKey&&!sem.includes(it)){const p=ren.get(it.mapaKey+'|'+it.ponto);if(p&&p!==it.ponto){it.ponto=p;await DB.put('itens',it)}}
     for(const it of sem)if(!usados.has(it.id)){if(await usadoAlgures(it)){it.ativo=false;await DB.put('itens',it)}else await DB.del('itens',it.id)}
     l.mapa=term;await DB.put('locais',l)}
-  await setCfg('seed-mapas-v14',true)}
+  await setCfg('seed-mapas-'+(typeof CAT_VER!=='undefined'?CAT_VER:'v14'),true)}
 const termoDo=l=>l?.mapa||MAPA_DO_LOCAL[l?.id]||null;
 const nomeAmb=(term,key)=>{const a=AMBIENTES[term]?.ambientes.find(x=>x[0]===key);if(!a)return '';const M=AMBIENTES[term];return (M.multi?M.pisos[a[1]]+' · ':'')+a[3]};
 const ordLocais=a=>a.sort((x,y)=>(x.ordem||999)-(y.ordem||999)||x.nome.localeCompare(y.nome));
@@ -286,17 +290,23 @@ function fichaBtns(){return Object.keys(FICHAS).map(k=>`<button class="btn sec" 
 /* ---------- GPS e foto ---------- */
 const prefComp=(it,prev)=>{const o={},cs=compsDe(it)||[];cs.forEach(c=>{if(prev?.comp?.[c]==='nt')o[c]='nt'});return o};
 function stepper(id,val,min=0){return `<div class="stp"><button data-st="${id}" data-d="-1" aria-label="Menos">−</button><input type="number" inputmode="numeric" min="${min}" id="${id}" value="${val??''}" placeholder="–"><button data-st="${id}" data-d="1" aria-label="Mais">＋</button></div>`}
+// Painel "qual o problema": defeitos sugeridos; com quantidade, cada defeito recebe o número de unidades
+function painelErros(grp,lista,er,q,unid,titulo){const n=er?.n||{},sel=er?.e||[];
+  return `<div class="cerr"${grp==='q'?' style="margin:0 0 10px"':''}><div class="small muted">${titulo}</div>${q
+    ?`<div class="dlist">${lista.map((e,j)=>`<div class="drow ${(n[e]||sel.includes(e))?'on':''}"><span>${esc(e)}</span>${stepper(`dq${grp}_${j}`,n[e]||(sel.includes(e)?1:''),0).replace('<input ',`<input class="dq" data-g="${grp}" data-e="${esc(e)}" `)}</div>`).join('')}</div><p class="small muted" style="margin:2px 0 6px">Informe em quantas ${esc(unid)} aparece cada problema.</p>`
+    :`<div class="chips">${lista.map(e=>`<button class="chip" data-g="${grp}" data-e="${esc(e)}" ${sel.includes(e)?'data-on="1"':''}>${esc(e)}</button>`).join('')}</div>`}
+   <input class="ceo" data-g="${grp}" placeholder="Outro (descrever)" value="${esc(er?.obs||'')}"></div>`}
 function blocoExtra(it,r,prev){const comps=compsDe(it),q=qtdLigada(it),pc=ehPcd(it)&&it.identificacao!=='Masculino';if(!comps&&!q&&!pc)return '';const pv=r?.pcd??prev?.pcd??null,pvPrev=!r?.pcd&&prev?.pcd;const comp={...prefComp(it,prev),...(r?.comp||{})},pq=r?.qtd??prev?.qtd??null,dePrev=r?.qtd==null&&prev?.qtd!=null;
   return `<div class="card">${pc?`<div class="lbl">Sanitário PCD</div>
    <div class="seg sm pcd" style="margin-bottom:${q||comps?'14px':'0'}">${Object.entries(PCD_OPC).map(([k,t])=>`<button data-pcd="${k}" class="${pv===k?'on':''}">${t}</button>`).join('')}</div>${pvPrev?`<p class="small muted" style="margin:-8px 0 14px">Igual à vistoria de ${ddmm(prev.data)}</p>`:''}`:''}${q?`<div class="lbl">Quantidade</div>
    <div class="qrow"><span>Total de ${esc(unidadeDe(it))}${dePrev?`<br><span class="small muted">igual à vistoria de ${ddmm(prev.data)}</span>`:''}</span>${stepper('qT',pq)}</div>
    <div class="qrow"><span>Com problema</span>${stepper('qP',r?.qtdProb)}</div>
-   ${!comps&&r?.qtdProb>0?`<div class="cerr" style="margin:0 0 10px"><div class="small muted">Qual o problema nas ${esc(unidadeDe(it))} com problema?</div><div class="chips">${(ERROS_QTD[normTipo(it.tipo)]||ERROS_PADRAO).map(e=>`<button class="chip qe ${(r?.qtdErro?.e||[]).includes(e)?'on':''}" data-e="${esc(e)}">${esc(e)}</button>`).join('')}</div><input class="qeo" placeholder="Outro (descrever)" value="${esc(r?.qtdErro?.obs||'')}"></div>`:''}
+   ${!comps&&r?.qtdProb>0?painelErros('q',ERROS_QTD[normTipo(it.tipo)]||ERROS_PADRAO,r?.qtdErro,true,unidadeDe(it),`Qual o problema nas ${esc(unidadeDe(it))} com problema?`):''}
    <p class="small muted" style="margin:0 0 ${comps?'12px':'0'}">A foto pode mostrar o conjunto. Tire fotos extras só das unidades com problema.</p>`:''}
    ${comps?`<div class="row"><div class="lbl">Componentes</div><button class="link" id="cOk">Marcar restantes OK</button></div>
    <div class="cmp">${comps.map((c,k)=>{const x=comp[c],st=typeof x==='number'?'nao':x==='ok'?'ok':x==='nt'?'na':'';
-     return `<span class="nm">${esc(c)}</span><span class="tg"><button class="ok ${st==='ok'?'on':''}" data-c="${k}" data-v="ok">OK</button><button class="nao ${st==='nao'?'on':''}" data-c="${k}" data-v="p">Problema</button><button class="na ${st==='na'?'on':''}" data-c="${k}" data-v="nt" aria-label="Não tem">—</button></span>${st==='nao'?`<div class="cerr"><div class="small muted">Qual o problema?</div><div class="chips">${(ERROS_COMP[c]||ERROS_PADRAO).map(e=>`<button class="chip ${(r?.compErro?.[c]?.e||[]).includes(e)?'on':''}" data-ce="${k}" data-e="${esc(e)}">${esc(e)}</button>`).join('')}</div><input class="ceo" data-ce="${k}" placeholder="Outro (descrever)" value="${esc(r?.compErro?.[c]?.obs||'')}">${q?`<div class="cmpn">Em quantas ${esc(unidadeDe(it))}?${stepper('cN'+k,x,1)}</div>`:''}</div>`:''}`}).join('')}</div>
-   <p class="small muted" style="margin:0">— = não existe neste local. Componente com problema deixa o item não conforme.</p>`:''}</div>`}
+     return `<span class="nm">${esc(c)}</span><span class="tg"><button class="ok ${st==='ok'?'on':''}" data-c="${k}" data-v="ok">OK</button><button class="nao ${st==='nao'?'on':''}" data-c="${k}" data-v="p">Problema</button><button class="na ${st==='na'?'on':''}" data-c="${k}" data-v="nt" aria-label="Não tem">—</button></span>${st==='nao'?painelErros(k,ERROS_COMP[c]||ERROS_PADRAO,r?.compErro?.[c],q,unidadeDe(it),`Qual o problema em ${esc(c.toLowerCase())}?`):''}`}).join('')}</div>
+   <p class="small muted" style="margin:0">Toque em <b>Problema</b> para escolher o defeito e dizer em quantas unidades aparece. — = não existe neste local.</p>`:''}</div>`}
 // Desfazer: guarda o registro antes de uma marcação rápida (situação, tudo certo, componentes)
 const CAMPOS_UNDO=['conformidade','situacao','outros','confManual','descricao','qtd','qtdProb','comp','compErro','qtdErro'];let UNDO=null;
 function desfazer(v,it,antes,msg){UNDO={v,it,antes:antes?JSON.parse(JSON.stringify(antes)):null};const e=$('#undo');
@@ -479,13 +489,16 @@ async function itemView(vid,idx){
     if(b.dataset.v==='ok')m[c]=cur==='ok'?undefined:'ok';else if(b.dataset.v==='nt')m[c]=cur==='nt'?undefined:'nt';else m[c]=typeof cur==='number'?undefined:1;
     if(m[c]===undefined)delete m[c];n.comp=m},comps[+b.dataset.c]));
   $$('.cmpn input').forEach(i=>i.onchange=()=>salvarExtra(n=>{const c=comps[+i.id.slice(2)];n.comp={...(n.comp||{}),[c]:Math.max(1,num(i.value)||1)}}));
-  const salvarErro=async(k,f)=>{await salvarDesc();const cur=(await DB.get('registros',v.id+'|'+it.id))||{},c=comps[k],m={...(cur.compErro||{})},e={e:[...(m[c]?.e||[])],obs:m[c]?.obs||''};f(e);
-    if(!e.e.length&&!e.obs.trim())delete m[c];else m[c]=e;await salvarReg(v,it,{compErro:m})};
-  const salvarQErro=async f=>{await salvarDesc();const cur=(await DB.get('registros',v.id+'|'+it.id))||{},e={e:[...(cur.qtdErro?.e||[])],obs:cur.qtdErro?.obs||''};f(e);await salvarReg(v,it,{qtdErro:e.e.length||e.obs.trim()?e:null})};
-  $$('.cerr .chip.qe').forEach(b=>b.onclick=async()=>{await salvarQErro(e=>{const t=b.dataset.e,i=e.e.indexOf(t);i<0?e.e.push(t):e.e.splice(i,1)});b.classList.toggle('on')});
-  if($('.qeo'))$('.qeo').onchange=e=>salvarQErro(x=>{x.obs=e.target.value});
-  $$('.cerr .chip:not(.qe)').forEach(b=>b.onclick=async()=>{await salvarErro(+b.dataset.ce,e=>{const t=b.dataset.e,i=e.e.indexOf(t);i<0?e.e.push(t):e.e.splice(i,1)});b.classList.toggle('on')});
-  $$('.ceo').forEach(i=>i.onchange=()=>salvarErro(+i.dataset.ce,e=>{e.obs=i.value}));
+  const salvarErro=async(g,f)=>{await salvarDesc();const cur=(await DB.get('registros',v.id+'|'+it.id))||{},ehQ=g==='q',c=ehQ?null:comps[+g],m={...(cur.compErro||{})},old=ehQ?cur.qtdErro:m[c];
+    const e={e:[...(old?.e||[])],n:{...(old?.n||{})},obs:old?.obs||''};f(e);e.e=e.e.filter((x,i,a)=>a.indexOf(x)===i);const vazio=!e.e.length&&!e.obs.trim();
+    const mx=Math.max(0,...Object.values(e.n));const patch={};
+    if(ehQ){patch.qtdErro=vazio?null:e;if(mx>(cur.qtdProb||0)){patch.qtdProb=mx;if(cur.qtd!=null&&mx>cur.qtd)patch.qtd=mx}}
+    else{if(vazio)delete m[c];else m[c]=e;patch.compErro=m;if(mx>0){const cm={...(cur.comp||{}),[c]:mx};patch.comp=cm;const t=Math.max(cur.qtdProb||0,...Object.values(cm).filter(x=>typeof x==='number'));if(qtdLigada(it)&&t>(cur.qtdProb||0))patch.qtdProb=t}}
+    await salvarReg(v,it,patch);return patch};
+  $$('.cerr .chip').forEach(b=>b.onclick=async()=>{await salvarErro(b.dataset.g,e=>{const t=b.dataset.e,i=e.e.indexOf(t);i<0?e.e.push(t):e.e.splice(i,1)});const on=!b.dataset.on;b.dataset.on=on?'1':'';b.classList.toggle('on',on)});
+  $$('.cerr .dq').forEach(i=>i.onchange=async()=>{const val=num(i.value)||0,t=i.dataset.e;const p=await salvarErro(i.dataset.g,e=>{if(val>0){e.n[t]=val;if(!e.e.includes(t))e.e.push(t)}else{delete e.n[t];e.e=e.e.filter(x=>x!==t)}});
+    i.closest('.drow').classList.toggle('on',val>0);if(p.qtdProb!=null||p.comp)await refazer()});
+  $$('.cerr .ceo').forEach(i=>i.onchange=()=>salvarErro(i.dataset.g,e=>{e.obs=i.value}));
   $$('[data-pcd]').forEach(b=>b.onclick=async()=>{await salvarDesc();const k=b.dataset.pcd;
     if(k==='unissex'&&it.identificacao==='Feminino'&&!await confirmar('Voltar para unissex?','Os itens do lado masculino saem da lista. Os que já têm registro ficam guardados no histórico.','Voltar para unissex'))return;
     await salvarReg(v,it,{pcd:k});if(k==='fm')await dobrarPcd(it);else await desdobrarPcd(it);
@@ -852,7 +865,9 @@ async function carregarExemplo(){
 (async()=>{
   try{await DB.open()}catch(e){app.innerHTML='<div class="empty">Este navegador não permite salvar dados. Abra o app no Chrome (Android) ou Safari (iPhone).</div>';return}
   navigator.storage?.persist?.();await garantirCats();await semearLocais();await semearMapas();
-  if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if('serviceWorker' in navigator&&location.protocol==='https:'){const tinha=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+    // versão nova instalada: recarrega uma vez para usar o app e o catálogo novos juntos
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{if(tinha&&!sessionStorage.getItem('sw-recarregou')){sessionStorage.setItem('sw-recarregou','1');location.reload()}})}
   let e=null;try{e=JSON.parse(localStorage.getItem('estado')||'null')}catch(x){}
   if(e?.view==='item'&&e.vid&&await DB.get('vistorias',e.vid)){FILTRO=e.f||null;itemView(e.vid,e.idx||0)}
   else if(e?.view==='lista'&&e.vid&&await DB.get('vistorias',e.vid))listaView(e.vid,e.ponto);
