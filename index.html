@@ -199,6 +199,21 @@ const compsDe=it=>COMPONENTES[normTipo(it.tipo)]||null;
 // Sanitário PCD: informar se é unissex ou se há um feminino e um masculino
 const PCD_OPC={unissex:'Unissex',fm:'Feminino e masculino'};
 const ehPcd=it=>normTipo(it.tipo)===normTipo('Banheiro acessível');
+// PCD feminino e masculino: os itens do sanitário PCD ficam dobrados (Identificação Feminino / Masculino), com abas para alternar
+const LADOS={Feminino:'Masculino',Masculino:'Feminino'};
+const mesmoLugar=(a,b)=>a.localId===b.localId&&a.ponto===b.ponto&&(a.mapaKey??null)===(b.mapaKey??null);
+const gemeo=(it,lista)=>LADOS[it.identificacao]?lista.find(x=>x.id!==it.id&&mesmoLugar(x,it)&&normTipo(x.tipo)===normTipo(it.tipo)&&x.identificacao===LADOS[it.identificacao]&&x.ativo!==false):null;
+const alvoPcd=(it,todos)=>/pcd|acess/i.test(it.ponto)?todos.filter(x=>mesmoLugar(x,it)):[it];
+async function dobrarPcd(it){const todos=await itensDoLocal(it.localId,true),ativos=todos.filter(x=>x.ativo!==false),alvo=alvoPcd(it,ativos).filter(x=>!x.identificacao);
+  let base=Math.max(...ativos.filter(x=>mesmoLugar(x,it)).map(x=>x.ordem));
+  for(const [k,x] of alvo.entries()){x.identificacao='Feminino';await DB.put('itens',x);
+    const ex=todos.find(y=>y.ativo===false&&mesmoLugar(y,x)&&normTipo(y.tipo)===normTipo(x.tipo)&&y.identificacao==='Masculino');
+    if(ex){ex.ativo=true;await DB.put('itens',ex);continue}
+    const c={...x,id:uid(),identificacao:'Masculino',semente:false,ordem:base+(k+1)/100,grupo:null,criadoEm:agora()};delete c.ref;await DB.put('itens',c)}}
+async function desdobrarPcd(it){const todos=await itensDoLocal(it.localId),pcdPonto=/pcd|acess/i.test(it.ponto);
+  for(const x of todos.filter(y=>mesmoLugar(y,it)&&(pcdPonto||normTipo(y.tipo)===normTipo(it.tipo)))){
+    if(x.identificacao==='Masculino'){if((await DB.by('registros','itemId',x.id)).length||x.ref){x.ativo=false;await DB.put('itens',x)}else await DB.del('itens',x.id)}
+    else if(x.identificacao==='Feminino'){x.identificacao='';await DB.put('itens',x)}}}
 const unidadeDe=it=>QUANTIDADE[normTipo(it.tipo)]||'unidades';
 const qtdLigada=it=>it.qtd!==undefined&&it.qtd!==null?!!it.qtd:!!QUANTIDADE[normTipo(it.tipo)];
 const compProb=r=>Object.entries(r?.comp||{}).filter(([k,x])=>typeof x==='number'&&x>0);
@@ -269,7 +284,7 @@ function fichaBtns(){return Object.keys(FICHAS).map(k=>`<button class="btn sec" 
 /* ---------- GPS e foto ---------- */
 const prefComp=(it,prev)=>{const o={},cs=compsDe(it)||[];cs.forEach(c=>{if(prev?.comp?.[c]==='nt')o[c]='nt'});return o};
 function stepper(id,val,min=0){return `<div class="stp"><button data-st="${id}" data-d="-1" aria-label="Menos">−</button><input type="number" inputmode="numeric" min="${min}" id="${id}" value="${val??''}" placeholder="–"><button data-st="${id}" data-d="1" aria-label="Mais">＋</button></div>`}
-function blocoExtra(it,r,prev){const comps=compsDe(it),q=qtdLigada(it),pc=ehPcd(it);if(!comps&&!q&&!pc)return '';const pv=r?.pcd??prev?.pcd??null,pvPrev=!r?.pcd&&prev?.pcd;const comp={...prefComp(it,prev),...(r?.comp||{})},pq=r?.qtd??prev?.qtd??null,dePrev=r?.qtd==null&&prev?.qtd!=null;
+function blocoExtra(it,r,prev){const comps=compsDe(it),q=qtdLigada(it),pc=ehPcd(it)&&it.identificacao!=='Masculino';if(!comps&&!q&&!pc)return '';const pv=r?.pcd??prev?.pcd??null,pvPrev=!r?.pcd&&prev?.pcd;const comp={...prefComp(it,prev),...(r?.comp||{})},pq=r?.qtd??prev?.qtd??null,dePrev=r?.qtd==null&&prev?.qtd!=null;
   return `<div class="card">${pc?`<div class="lbl">Sanitário PCD</div>
    <div class="seg sm pcd" style="margin-bottom:${q||comps?'14px':'0'}">${Object.entries(PCD_OPC).map(([k,t])=>`<button data-pcd="${k}" class="${pv===k?'on':''}">${t}</button>`).join('')}</div>${pvPrev?`<p class="small muted" style="margin:-8px 0 14px">Igual à vistoria de ${ddmm(prev.data)}</p>`:''}`:''}${q?`<div class="lbl">Quantidade</div>
    <div class="qrow"><span>Total de ${esc(unidadeDe(it))}${dePrev?`<br><span class="small muted">igual à vistoria de ${ddmm(prev.data)}</span>`:''}</span>${stepper('qT',pq)}</div>
@@ -393,7 +408,7 @@ async function itemView(vid,idx){
   const showSeg=!cat||r?.confManual||(r?.outros&&!r?.conformidade),f0=fotos[0];
   app.innerHTML=`${v.status==='concluida'?`<div class="banner">Vistoria concluída. Alterações ainda são salvas.</div>`:''}
   <div class="prog"><div class="bar"><i style="width:${Math.round(feitos/itens.length*100)}%"></i></div><div class="row small"><span>Item <b>${idx+1}</b> de ${itens.length} · ${feitos} avaliado(s)</span><button class="link" id="lista">Ver lista ☰</button></div></div>
-  <div class="card"><span class="pill">📍 ${esc(it.ponto)}</span><div class="itemtitle">${esc(it.tipo)}${it.identificacao?` <span class="muted" style="font-weight:500;font-size:17px">· ${esc(it.identificacao)}</span>`:''}</div>
+  <div class="card"><span class="pill">📍 ${esc(it.ponto)}</span>${(()=>{const g=gemeo(it,itens);if(!g)return '';return `<div class="seg sm pcd lados" style="margin:10px 0 2px">${['Feminino','Masculino'].map(t=>t===it.identificacao?`<button class="on">${t}</button>`:`<button data-tw="${g.id}">${t}</button>`).join('')}</div>`})()}<div class="itemtitle">${esc(it.tipo)}${it.identificacao?` <span class="muted" style="font-weight:500;font-size:17px">· ${esc(it.identificacao)}</span>`:''}</div>
    <div class="row"><span class="cat">${esc(it.categoria)}</span><span style="white-space:nowrap"><button class="link" id="bA">＋ Item aqui</button> · <button class="link" id="edit">Editar</button></span></div>${irmaos.length?`<div class="elo">🔗 Mesmo elemento em: <b>${irmaos.map(x=>esc(x.ponto)).join('</b>, <b>')}</b>. O que for registrado aqui vale também lá.</div>`:''}</div>
   <div class="card"><div class="lbl">Fotos *${fotos.length?` <span class="muted small" style="font-weight:400">(${fotos.length} de ${MAXF})</span>`:''}</div>
    <div class="fpair" style="grid-template-columns:repeat(${prev&&pUrl?2:1},minmax(0,1fr))">
@@ -469,7 +484,12 @@ async function itemView(vid,idx){
   if($('.qeo'))$('.qeo').onchange=e=>salvarQErro(x=>{x.obs=e.target.value});
   $$('.cerr .chip:not(.qe)').forEach(b=>b.onclick=async()=>{await salvarErro(+b.dataset.ce,e=>{const t=b.dataset.e,i=e.e.indexOf(t);i<0?e.e.push(t):e.e.splice(i,1)});b.classList.toggle('on')});
   $$('.ceo').forEach(i=>i.onchange=()=>salvarErro(+i.dataset.ce,e=>{e.obs=i.value}));
-  $$('[data-pcd]').forEach(b=>b.onclick=async()=>{await salvarDesc();await salvarReg(v,it,{pcd:b.dataset.pcd});await refazer()});
+  $$('[data-pcd]').forEach(b=>b.onclick=async()=>{await salvarDesc();const k=b.dataset.pcd;
+    if(k==='unissex'&&it.identificacao==='Feminino'&&!await confirmar('Voltar para unissex?','Os itens do lado masculino saem da lista. Os que já têm registro ficam guardados no histórico.','Voltar para unissex'))return;
+    await salvarReg(v,it,{pcd:k});if(k==='fm')await dobrarPcd(it);else await desdobrarPcd(it);
+    if(k==='fm')toast('Sanitário PCD dobrado: avalie o feminino e o masculino pelas abas',3500);
+    const l=await itensDoLocal(v.localId);itemView(vid,Math.max(0,l.findIndex(x=>x.id===it.id)))});
+  $$('[data-tw]').forEach(b=>b.onclick=async()=>{await salvarDesc();const l=await itensDoLocal(v.localId);itemView(vid,l.findIndex(x=>x.id===b.dataset.tw))});
   if($('#cOk'))$('#cOk').onclick=()=>salvarExtra(n=>{const m={...(n.comp||{})};comps.forEach(c=>{if(m[c]===undefined)m[c]='ok'});n.comp=m},'componentes OK');
   if($('#vRec'))$('#vRec').onclick=()=>gravarVideo(v,it,()=>itemView(vid,idx));
   if($('#vDel'))$('#vDel').onclick=async()=>{if(!await confirmar('Apagar o vídeo?','O vídeo será apagado deste item.','Apagar',true))return;const cur=await DB.get('registros',v.id+'|'+it.id),id=cur?.video?.id;
