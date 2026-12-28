@@ -76,6 +76,7 @@ label.chk{display:flex;gap:10px;align-items:center}label.chk input{width:22px;he
 .dot{width:12px;height:12px;border-radius:50%;flex:0 0 12px;margin-top:3px;background:#c3cccc}.dot.ok{background:var(--ok)}.dot.nao{background:var(--nao)}.dot.na{background:var(--na)}
 .op.on .dot{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--pri)}
 .seg.sm button{min-height:44px;font-size:13.5px}
+.seg.pcd{grid-template-columns:1fr 1fr}.seg.pcd .on{background:var(--pri);border-color:var(--pri);color:#fff}
 #mleg{position:fixed;left:0;right:0;z-index:4;display:flex;gap:12px;flex-wrap:wrap;justify-content:center;padding:6px 10px;background:#fff;border-bottom:1px solid var(--bd);font-size:12.5px;color:var(--mut)}
 #mleg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 #mapa{position:fixed;left:0;right:0;width:100%;border:0;background:#191314;z-index:3}
@@ -190,8 +191,11 @@ async function anterior(it,v,vm,comFoto=true){
 }
 const VFIM={id:'',data:'9999-12-31',criadaEm:'~'};
 const fotosDe=r=>r?(r.fotos||(r.fotoId?[{id:r.fotoId,em:r.fotoEm,lat:r.lat,lon:r.lon,acc:r.acc}]:[])):[];
-const CAMPOS_ELO=['conformidade','situacao','outros','confManual','descricao','fotos','fotoId','fotoEm','lat','lon','acc','qtd','qtdProb','comp','video'];
+const CAMPOS_ELO=['conformidade','situacao','outros','confManual','descricao','fotos','fotoId','fotoEm','lat','lon','acc','qtd','qtdProb','comp','video','pcd'];
 const compsDe=it=>COMPONENTES[normTipo(it.tipo)]||null;
+// Sanitário PCD: informar se é unissex ou se há um feminino e um masculino
+const PCD_OPC={unissex:'Unissex',fm:'Feminino e masculino'};
+const ehPcd=it=>normTipo(it.tipo)===normTipo('Banheiro acessível');
 const unidadeDe=it=>QUANTIDADE[normTipo(it.tipo)]||'unidades';
 const qtdLigada=it=>it.qtd!==undefined&&it.qtd!==null?!!it.qtd:!!QUANTIDADE[normTipo(it.tipo)];
 const compProb=r=>Object.entries(r?.comp||{}).filter(([k,x])=>typeof x==='number'&&x>0);
@@ -233,7 +237,7 @@ async function semearLocais(){if(await cfg('seed-locais-v1',false))return;const 
     await DB.put('locais',{id,nome,ordem:i+1});await carregarFicha(id,fichaSugerida(nome),true);const l=await DB.get('locais',id);l.ordem=i+1;await DB.put('locais',l)}
   await setCfg('seed-locais-v1',true)}
 // Terminais com mapa: troca a lista da ficha por itens ligados aos ambientes do mapa (IDs fixos, iguais em todos os celulares)
-async function semearMapas(){if(await cfg('seed-mapas-v10',false))return;await garantirCats();
+async function semearMapas(){if(await cfg('seed-mapas-v11',false))return;await garantirCats();
   const ch3=(k,p,t)=>(k||'')+'|'+p+'|'+normTipo(t),ch2=(k,t)=>(k||'')+'|'+normTipo(t),usadoAlgures=async it=>(await DB.by('registros','itemId',it.id)).length||it.ref;
   for(const [lid,term] of Object.entries(MAPA_DO_LOCAL)){const l=await DB.get('locais',lid);if(!l)continue;
     const novos=itensDoMapa(term,l.ficha||fichaSugerida(l.nome));if(!novos.length)continue;const exist=await DB.by('itens','localId',lid);
@@ -250,7 +254,7 @@ async function semearMapas(){if(await cfg('seed-mapas-v10',false))return;await g
       await DB.put('itens',{id,localId:lid,ponto:n.ponto,tipo:n.tipo,categoria:CATALOGO_MAP[normTipo(n.tipo)]?.cat||'Outros',identificacao:'',ordem:i+1,ativo:true,mapaKey:n.mapaKey,grupo:n.grupo||null,semente:true,criadoEm:agora()})}
     for(const it of sem)if(!usados.has(it.id)){if(await usadoAlgures(it)){it.ativo=false;await DB.put('itens',it)}else await DB.del('itens',it.id)}
     l.mapa=term;await DB.put('locais',l)}
-  await setCfg('seed-mapas-v10',true)}
+  await setCfg('seed-mapas-v11',true)}
 const termoDo=l=>l?.mapa||MAPA_DO_LOCAL[l?.id]||null;
 const nomeAmb=(term,key)=>{const a=AMBIENTES[term]?.ambientes.find(x=>x[0]===key);if(!a)return '';const M=AMBIENTES[term];return (M.multi?M.pisos[a[1]]+' · ':'')+a[3]};
 const ordLocais=a=>a.sort((x,y)=>(x.ordem||999)-(y.ordem||999)||x.nome.localeCompare(y.nome));
@@ -260,8 +264,9 @@ function fichaBtns(){return Object.keys(FICHAS).map(k=>`<button class="btn sec" 
 /* ---------- GPS e foto ---------- */
 const prefComp=(it,prev)=>{const o={},cs=compsDe(it)||[];cs.forEach(c=>{if(prev?.comp?.[c]==='nt')o[c]='nt'});return o};
 function stepper(id,val,min=0){return `<div class="stp"><button data-st="${id}" data-d="-1" aria-label="Menos">−</button><input type="number" inputmode="numeric" min="${min}" id="${id}" value="${val??''}" placeholder="–"><button data-st="${id}" data-d="1" aria-label="Mais">＋</button></div>`}
-function blocoExtra(it,r,prev){const comps=compsDe(it),q=qtdLigada(it);if(!comps&&!q)return '';const comp={...prefComp(it,prev),...(r?.comp||{})},pq=r?.qtd??prev?.qtd??null,dePrev=r?.qtd==null&&prev?.qtd!=null;
-  return `<div class="card">${q?`<div class="lbl">Quantidade</div>
+function blocoExtra(it,r,prev){const comps=compsDe(it),q=qtdLigada(it),pc=ehPcd(it);if(!comps&&!q&&!pc)return '';const pv=r?.pcd??prev?.pcd??null,pvPrev=!r?.pcd&&prev?.pcd;const comp={...prefComp(it,prev),...(r?.comp||{})},pq=r?.qtd??prev?.qtd??null,dePrev=r?.qtd==null&&prev?.qtd!=null;
+  return `<div class="card">${pc?`<div class="lbl">Sanitário PCD</div>
+   <div class="seg sm pcd" style="margin-bottom:${q||comps?'14px':'0'}">${Object.entries(PCD_OPC).map(([k,t])=>`<button data-pcd="${k}" class="${pv===k?'on':''}">${t}</button>`).join('')}</div>${pvPrev?`<p class="small muted" style="margin:-8px 0 14px">Igual à vistoria de ${ddmm(prev.data)}</p>`:''}`:''}${q?`<div class="lbl">Quantidade</div>
    <div class="qrow"><span>Total de ${esc(unidadeDe(it))}${dePrev?`<br><span class="small muted">igual à vistoria de ${ddmm(prev.data)}</span>`:''}</span>${stepper('qT',pq)}</div>
    <div class="qrow"><span>Com problema</span>${stepper('qP',r?.qtdProb)}</div>
    <p class="small muted" style="margin:0 0 ${comps?'12px':'0'}">A foto pode mostrar o conjunto. Tire fotos extras só das unidades com problema.</p>`:''}
@@ -451,6 +456,7 @@ async function itemView(vid,idx){
     if(b.dataset.v==='ok')m[c]=cur==='ok'?undefined:'ok';else if(b.dataset.v==='nt')m[c]=cur==='nt'?undefined:'nt';else m[c]=typeof cur==='number'?undefined:1;
     if(m[c]===undefined)delete m[c];n.comp=m},comps[+b.dataset.c]));
   $$('.cmpn input').forEach(i=>i.onchange=()=>salvarExtra(n=>{const c=comps[+i.id.slice(2)];n.comp={...(n.comp||{}),[c]:Math.max(1,num(i.value)||1)}}));
+  $$('[data-pcd]').forEach(b=>b.onclick=async()=>{await salvarDesc();await salvarReg(v,it,{pcd:b.dataset.pcd});await refazer()});
   if($('#cOk'))$('#cOk').onclick=()=>salvarExtra(n=>{const m={...(n.comp||{})};comps.forEach(c=>{if(m[c]===undefined)m[c]='ok'});n.comp=m},'componentes OK');
   if($('#vRec'))$('#vRec').onclick=()=>gravarVideo(v,it,()=>itemView(vid,idx));
   if($('#vDel'))$('#vDel').onclick=async()=>{if(!await confirmar('Apagar o vídeo?','O vídeo será apagado deste item.','Apagar',true))return;const cur=await DB.get('registros',v.id+'|'+it.id),id=cur?.video?.id;
@@ -466,6 +472,7 @@ async function itemView(vid,idx){
   if($('#mapaB'))$('#mapaB').onclick=async()=>{await salvarDesc();mapaView(vid,it.mapaKey)};
   $('#bA').onclick=async()=>{await salvarDesc();editarItem(null,{localId:v.localId,depoisDe:it,pontoSugerido:it.ponto,mapaKey:it.mapaKey,onSave:async n=>{const l=await itensDoLocal(v.localId);itemView(vid,l.findIndex(x=>x.id===n.id))}})};
   $('#bN').onclick=async()=>{await salvarDesc();let cur=await DB.get('registros',v.id+'|'+it.id);$('#undo').classList.remove('on');
+    if(cur&&ehPcd(it)&&!cur.pcd&&prevD?.pcd)cur=await salvarReg(v,it,{pcd:prevD.pcd});
     if(cur&&qtdLigada(it)&&cur.qtd==null&&prevD?.qtd!=null)cur=await salvarReg(v,it,{qtd:prevD.qtd,comp:{...prefComp(it,prevD),...(cur.comp||{})}});
     if(!cur?.conformidade||!cur?.fotoId)toast(!cur?.conformidade&&!cur?.fotoId?'Item ficou sem foto e sem conformidade':!cur?.fotoId?'Item ficou sem foto':'Item ficou sem conformidade');
     else if(cur.outros&&!cur.descricao?.trim())toast('Descreva a situação em "Outros"');
@@ -651,7 +658,7 @@ async function cadastroView(localId){
 async function novoLocal(){const n=(prompt('Nome do novo local:')||'').trim();if(!n)return;const id=uid();await DB.put('locais',{id,nome:n});cadastroView(id)}
 
 /* ---------- exportação ---------- */
-const COLS=['Local de vistoria','Data','Categoria','Tipo do item','Identificação','Conformidade','Situação encontrada','Quantidade','Qtd. com problema','Componentes com problema','Foto','Vídeo','Fotos adicionais','ID vistoriador','Posição (ponto de referência)','Latitude','Longitude','Precisão GPS (m)','Hora da foto','Foto anterior','Data da vistoria anterior','Conformidade anterior','Situação anterior','ID item','ID vistoria'];
+const COLS=['Local de vistoria','Data','Categoria','Tipo do item','Identificação','Conformidade','Situação encontrada','Quantidade','Qtd. com problema','Componentes com problema','Sanitário PCD','Foto','Vídeo','Fotos adicionais','ID vistoriador','Posição (ponto de referência)','Latitude','Longitude','Precisão GPS (m)','Hora da foto','Foto anterior','Data da vistoria anterior','Conformidade anterior','Situação anterior','ID item','ID vistoria'];
 const serial=iso=>{const [y,m,d]=iso.split('-').map(Number);return (Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5};
 function libs(){if(!window.XLSX||!window.JSZip){toast('Bibliotecas ainda carregando, tente de novo');return false}return true}
 function folha(rows,cols,larg){
@@ -677,7 +684,7 @@ async function exportar(vids){
     const itens=Object.values(I).filter(i=>i.localId===v.localId&&(i.ativo!==false||rm[i.id])).sort((a,b)=>a.ordem-b.ordem);
     const porCat={};
     for(const it of itens){const r=rm[it.id],src=r||it,prev=await anterior(it,v,VM);
-      rows.push({'Local de vistoria':L[v.localId]?.nome||'','Data':v.data,'Categoria':src.categoria,'Tipo do item':src.tipo,'Identificação':src.identificacao||'','Conformidade':r?.conformidade||'Pendente','Situação encontrada':sitTxt(r),'Quantidade':r?.qtd??'','Qtd. com problema':r?.qtd!=null?(r.qtdProb??0):'','Componentes com problema':compTxt(r),'Vídeo':await nomeVideo(r,v),'Foto':await nomeFoto(r&&{...r,data:v.data,localId:v.localId}),'Fotos adicionais':(await Promise.all(fotosDe(r).slice(1).map(f=>nomeFoto({...r,fotoId:f.id,data:v.data,localId:v.localId})))).join('; '),'ID vistoriador':v.vistoriador,'Posição (ponto de referência)':src.ponto,
+      rows.push({'Local de vistoria':L[v.localId]?.nome||'','Data':v.data,'Categoria':src.categoria,'Tipo do item':src.tipo,'Identificação':src.identificacao||'','Conformidade':r?.conformidade||'Pendente','Situação encontrada':sitTxt(r),'Quantidade':r?.qtd??'','Qtd. com problema':r?.qtd!=null?(r.qtdProb??0):'','Componentes com problema':compTxt(r),'Sanitário PCD':PCD_OPC[r?.pcd]||'','Vídeo':await nomeVideo(r,v),'Foto':await nomeFoto(r&&{...r,data:v.data,localId:v.localId}),'Fotos adicionais':(await Promise.all(fotosDe(r).slice(1).map(f=>nomeFoto({...r,fotoId:f.id,data:v.data,localId:v.localId})))).join('; '),'ID vistoriador':v.vistoriador,'Posição (ponto de referência)':src.ponto,
         'Latitude':r?.lat??'','Longitude':r?.lon??'','Precisão GPS (m)':r?.acc!=null?Math.round(r.acc):'','Hora da foto':r?.fotoEm?new Date(r.fotoEm).toLocaleTimeString('pt-BR'):'',
         'Foto anterior':await nomeFoto(prev),'Data da vistoria anterior':prev?.data||'','Conformidade anterior':prev?.conformidade||'','Situação anterior':sitTxt(prev),'ID item':it.id,'ID vistoria':v.id});
       const k=src.categoria||'Outros',c=porCat[k]||(porCat[k]={i:0,s:0,n:0,na:0,p:0});c.i++;const cf=r?.conformidade;if(cf==='Sim')c.s++;else if(cf==='Não')c.n++;else if(cf==='N/A')c.na++;else c.p++}
