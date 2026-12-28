@@ -150,7 +150,7 @@ function itensDoMapa(termId,ficha){
     const chuv=so&&String(piso)==='1'?['Chuveiros']:[];   // chuveiros só nos sanitários do térreo
     if(mas||!fem)add(`${p}Sanitário masculino${suf}`,[...SAN_M,...chuv],key);
     if(fem||!mas)add(`${p}Sanitário feminino${suf}`,[...SAN_F,...extra('Fraldário'),...chuv],key);
-    if(!(fem!==mas))add(`${p}Sanitário acessível${suf}`,SAN_A,key)};
+    if(!(fem!==mas))add(`${p}Sanitário PCD${suf}`,SAN_A,key)};
   for(const [key,piso,cat,nome] of M.ambientes){
     if(cat==='wc'){sanit(key,piso,nome);continue}
     const r=REGRAS_MAPA.find(([c,re])=>c===cat&&(!re||re.test(nome)));if(!r)continue;
@@ -197,6 +197,20 @@ const ERROS_COMP={
  'Mictório':['Entupido','Vazando','Quebrado','Sujo'],
  'Descarga / sensor':['Não funciona','Vazando','Quebrado','Faltando'],
  'Trocador':['Quebrado','Sujo','Faltando']
+};
+// Defeitos padrão das unidades contadas (lixeiras, luminárias, bancos…), para dizer qual o problema das unidades com problema
+const ERROS_QTD={
+ 'lixeiras':['Cheia','Sem saco','Quebrada','Suja','Faltando'],
+ 'iluminacao':['Lâmpada queimada','Piscando','Luminária quebrada','Sem difusor / proteção','Fiação exposta'],
+ 'bancos e assentos':['Quebrado','Solto','Sujo','Pichado','Enferrujado'],
+ 'extintor':['Vencido','Sem lacre','Despressurizado','Sem sinalização','Obstruído','Faltando'],
+ 'monitores':['Desligado','Tela quebrada','Informação errada','Sem sinal'],
+ 'catracas e acesso de cadeirante':['Travada','Não lê o cartão','Quebrada','Desligada','Acesso de cadeirante fechado'],
+ 'maquina de venda de bilhetes':['Fora de serviço','Não aceita pagamento','Tela quebrada','Sem bilhete / papel'],
+ 'totem de informacao e reclamacoes':['Desligado','Tela quebrada','Não funciona'],
+ 'guiches':['Fechado','Sem atendente','Danificado'],
+ 'bebedouros':['Sem água','Vazando','Sujo','Quebrado'],
+ 'chuveiros':['Sem água','Sem água quente','Vazando','Quebrado']
 };
 const ERROS_PADRAO=['Quebrado','Sujo','Não funciona','Faltando'];
 // Itens com quantidade (total e quantos com problema) e a unidade contada
