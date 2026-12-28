@@ -175,6 +175,30 @@ const COMPONENTES={
  'mictorios':['Mictório','Descarga / sensor','Divisória'],
  'fraldario':['Trocador','Saboneteira','Papel toalha','Lixeira']
 };
+// Defeitos padrão de cada componente (para dizer qual é o problema); o resto vai em "Outro"
+const ERROS_COMP={
+ 'Vaso sanitário':['Entupido','Quebrado / trincado','Vazando','Sujo','Faltando'],
+ 'Assento / tampa':['Quebrado','Solto','Sujo','Faltando'],
+ 'Descarga / registro':['Não funciona','Vazando','Quebrado','Faltando'],
+ 'Suporte de papel higiênico':['Sem papel','Quebrado','Faltando'],
+ 'Porta e trinco':['Trinco quebrado','Não fecha','Porta danificada','Pichada'],
+ 'Divisória':['Danificada','Solta','Pichada','Suja'],
+ 'Lixeira':['Cheia','Sem saco','Quebrada','Faltando'],
+ 'Cabide':['Quebrado','Faltando'],
+ 'Barras de apoio':['Soltas','Quebradas','Enferrujadas','Faltando'],
+ 'Botão / alarme de emergência':['Não funciona','Danificado','Faltando'],
+ 'Cuba / pia':['Entupida','Vazando','Quebrada / trincada','Suja'],
+ 'Torneira':['Não funciona','Sem água','Vazando','Quebrada','Faltando'],
+ 'Saboneteira':['Sem sabão','Quebrada','Faltando'],
+ 'Papel toalha / secador':['Sem papel','Secador não funciona','Quebrado','Faltando'],
+ 'Papel toalha':['Sem papel','Quebrado','Faltando'],
+ 'Espelho':['Quebrado','Sujo','Pichado','Faltando'],
+ 'Bancada':['Danificada','Solta','Suja'],
+ 'Mictório':['Entupido','Vazando','Quebrado','Sujo'],
+ 'Descarga / sensor':['Não funciona','Vazando','Quebrado','Faltando'],
+ 'Trocador':['Quebrado','Sujo','Faltando']
+};
+const ERROS_PADRAO=['Quebrado','Sujo','Não funciona','Faltando'];
 // Itens com quantidade (total e quantos com problema) e a unidade contada
 const QUANTIDADE={'banheiro de uso geral':'cabines','banheiro acessivel':'cabines','banheiros dos funcionarios':'cabines','lavatorios (pias)':'pias','mictorios':'mictórios',
  'lixeiras':'lixeiras','bancos e assentos':'assentos','extintor':'extintores','catracas e acesso de cadeirante':'catracas','monitores':'monitores',

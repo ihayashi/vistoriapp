@@ -92,6 +92,9 @@ label.chk{display:flex;gap:10px;align-items:center}label.chk input{width:22px;he
 .cmp .tg button.on.ok{background:var(--ok);border-color:var(--ok);color:#fff}.cmp .tg button.on.nao{background:var(--nao);border-color:var(--nao);color:#fff}.cmp .tg button.on.na{background:var(--na);border-color:var(--na);color:#fff}
 .stp{display:flex;align-items:center;gap:6px}.stp button{width:40px;height:40px;border-radius:10px;border:1px solid var(--bd);background:#fff;font:700 20px system-ui;color:var(--pri);cursor:pointer}
 .stp input{width:64px;text-align:center;padding:8px}.qrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0}
+.cerr{grid-column:1/-1;background:#fdf3f2;border-radius:10px;padding:8px 10px;margin:-2px 0 6px}.cerr .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.cerr .chip{min-height:36px;padding:0 12px;border-radius:18px;border:2px solid var(--bd);background:#fff;font:600 13px system-ui,sans-serif;color:var(--txt);cursor:pointer}.cerr .chip.on{background:var(--nao);border-color:var(--nao);color:#fff}
+.cerr .ceo{width:100%;box-sizing:border-box;min-height:40px;border:1px solid var(--bd);border-radius:9px;padding:6px 10px;font:14px system-ui,sans-serif}.cerr .cmpn{margin-top:6px}
 .cmpn{grid-column:1/-1;display:flex;align-items:center;gap:8px;justify-content:flex-end;font-size:13px;color:var(--mut);margin-top:-4px}
 .cmpn .stp button{width:34px;height:34px;font-size:17px}.cmpn .stp input{width:52px;padding:6px}
 #rec video{width:100%;border-radius:10px;background:#000;max-height:55vh}.rec-t{font:700 18px system-ui;text-align:center;margin:8px 0}.rec-t.on{color:var(--nao)}
@@ -191,7 +194,7 @@ async function anterior(it,v,vm,comFoto=true){
 }
 const VFIM={id:'',data:'9999-12-31',criadaEm:'~'};
 const fotosDe=r=>r?(r.fotos||(r.fotoId?[{id:r.fotoId,em:r.fotoEm,lat:r.lat,lon:r.lon,acc:r.acc}]:[])):[];
-const CAMPOS_ELO=['conformidade','situacao','outros','confManual','descricao','fotos','fotoId','fotoEm','lat','lon','acc','qtd','qtdProb','comp','video','pcd'];
+const CAMPOS_ELO=['conformidade','situacao','outros','confManual','descricao','fotos','fotoId','fotoEm','lat','lon','acc','qtd','qtdProb','comp','compErro','video','pcd'];
 const compsDe=it=>COMPONENTES[normTipo(it.tipo)]||null;
 // Sanitário PCD: informar se é unissex ou se há um feminino e um masculino
 const PCD_OPC={unissex:'Unissex',fm:'Feminino e masculino'};
@@ -199,7 +202,8 @@ const ehPcd=it=>normTipo(it.tipo)===normTipo('Banheiro acessível');
 const unidadeDe=it=>QUANTIDADE[normTipo(it.tipo)]||'unidades';
 const qtdLigada=it=>it.qtd!==undefined&&it.qtd!==null?!!it.qtd:!!QUANTIDADE[normTipo(it.tipo)];
 const compProb=r=>Object.entries(r?.comp||{}).filter(([k,x])=>typeof x==='number'&&x>0);
-const compTxt=r=>compProb(r).map(([k,n])=>n>1?`${k} (${n})`:k).join('; ');
+const errTxt=(r,k)=>{const e=r?.compErro?.[k];if(!e)return '';const l=[...(e.e||[]),...(e.obs?.trim()?[e.obs.trim()]:[])];return l.length?': '+l.join(', '):''};
+const compTxt=r=>compProb(r).map(([k,n])=>(n>1?`${k} (${n})`:k)+errTxt(r,k)).join('; ');
 const qtdTxt=(r,it)=>r?.qtd!=null?`${r.qtd} ${unidadeDe(it)}${r.qtdProb?`, ${r.qtdProb} com problema`:''}`:'';
 const extVideo=m=>/mp4/.test(m||'')?'mp4':'webm';
 // Conformidade automática: situação da ficha; qualquer componente ou unidade com problema torna o item não conforme
@@ -272,10 +276,10 @@ function blocoExtra(it,r,prev){const comps=compsDe(it),q=qtdLigada(it),pc=ehPcd(
    <p class="small muted" style="margin:0 0 ${comps?'12px':'0'}">A foto pode mostrar o conjunto. Tire fotos extras só das unidades com problema.</p>`:''}
    ${comps?`<div class="row"><div class="lbl">Componentes</div><button class="link" id="cOk">Marcar restantes OK</button></div>
    <div class="cmp">${comps.map((c,k)=>{const x=comp[c],st=typeof x==='number'?'nao':x==='ok'?'ok':x==='nt'?'na':'';
-     return `<span class="nm">${esc(c)}</span><span class="tg"><button class="ok ${st==='ok'?'on':''}" data-c="${k}" data-v="ok">OK</button><button class="nao ${st==='nao'?'on':''}" data-c="${k}" data-v="p">Problema</button><button class="na ${st==='na'?'on':''}" data-c="${k}" data-v="nt" aria-label="Não tem">—</button></span>${st==='nao'&&q?`<div class="cmpn">Em quantas ${esc(unidadeDe(it))}?${stepper('cN'+k,x,1)}</div>`:''}`}).join('')}</div>
+     return `<span class="nm">${esc(c)}</span><span class="tg"><button class="ok ${st==='ok'?'on':''}" data-c="${k}" data-v="ok">OK</button><button class="nao ${st==='nao'?'on':''}" data-c="${k}" data-v="p">Problema</button><button class="na ${st==='na'?'on':''}" data-c="${k}" data-v="nt" aria-label="Não tem">—</button></span>${st==='nao'?`<div class="cerr"><div class="small muted">Qual o problema?</div><div class="chips">${(ERROS_COMP[c]||ERROS_PADRAO).map(e=>`<button class="chip ${(r?.compErro?.[c]?.e||[]).includes(e)?'on':''}" data-ce="${k}" data-e="${esc(e)}">${esc(e)}</button>`).join('')}</div><input class="ceo" data-ce="${k}" placeholder="Outro (descrever)" value="${esc(r?.compErro?.[c]?.obs||'')}">${q?`<div class="cmpn">Em quantas ${esc(unidadeDe(it))}?${stepper('cN'+k,x,1)}</div>`:''}</div>`:''}`}).join('')}</div>
    <p class="small muted" style="margin:0">— = não existe neste local. Componente com problema deixa o item não conforme.</p>`:''}</div>`}
 // Desfazer: guarda o registro antes de uma marcação rápida (situação, tudo certo, componentes)
-const CAMPOS_UNDO=['conformidade','situacao','outros','confManual','descricao','qtd','qtdProb','comp'];let UNDO=null;
+const CAMPOS_UNDO=['conformidade','situacao','outros','confManual','descricao','qtd','qtdProb','comp','compErro'];let UNDO=null;
 function desfazer(v,it,antes,msg){UNDO={v,it,antes:antes?JSON.parse(JSON.stringify(antes)):null};const e=$('#undo');
   e.innerHTML=`<span>Salvo: ${esc(msg)}</span><button class="link" id="uB">Desfazer</button>`;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),5000);
   $('#uB').onclick=async()=>{e.classList.remove('on');const u=UNDO;UNDO=null;if(!u)return;const d={situacao:[],comp:{},outros:false,confManual:false,descricao:''},pt={};
@@ -456,6 +460,10 @@ async function itemView(vid,idx){
     if(b.dataset.v==='ok')m[c]=cur==='ok'?undefined:'ok';else if(b.dataset.v==='nt')m[c]=cur==='nt'?undefined:'nt';else m[c]=typeof cur==='number'?undefined:1;
     if(m[c]===undefined)delete m[c];n.comp=m},comps[+b.dataset.c]));
   $$('.cmpn input').forEach(i=>i.onchange=()=>salvarExtra(n=>{const c=comps[+i.id.slice(2)];n.comp={...(n.comp||{}),[c]:Math.max(1,num(i.value)||1)}}));
+  const salvarErro=async(k,f)=>{await salvarDesc();const cur=(await DB.get('registros',v.id+'|'+it.id))||{},c=comps[k],m={...(cur.compErro||{})},e={e:[...(m[c]?.e||[])],obs:m[c]?.obs||''};f(e);
+    if(!e.e.length&&!e.obs.trim())delete m[c];else m[c]=e;await salvarReg(v,it,{compErro:m})};
+  $$('.cerr .chip').forEach(b=>b.onclick=async()=>{await salvarErro(+b.dataset.ce,e=>{const t=b.dataset.e,i=e.e.indexOf(t);i<0?e.e.push(t):e.e.splice(i,1)});b.classList.toggle('on')});
+  $$('.ceo').forEach(i=>i.onchange=()=>salvarErro(+i.dataset.ce,e=>{e.obs=i.value}));
   $$('[data-pcd]').forEach(b=>b.onclick=async()=>{await salvarDesc();await salvarReg(v,it,{pcd:b.dataset.pcd});await refazer()});
   if($('#cOk'))$('#cOk').onclick=()=>salvarExtra(n=>{const m={...(n.comp||{})};comps.forEach(c=>{if(m[c]===undefined)m[c]='ok'});n.comp=m},'componentes OK');
   if($('#vRec'))$('#vRec').onclick=()=>gravarVideo(v,it,()=>itemView(vid,idx));
