@@ -603,7 +603,7 @@ async function editarItem(item,ctx={}){
   const aprend={};all.forEach(i=>{if(i.tipo)aprend[i.tipo.toLowerCase().trim()]=i.categoria});
   const lc=await DB.get('locais',localId),term=termoDo(lc),mk=item?item.mapaKey:ctx.mapaKey;
   const m=openModal(`<h3>${item?'Editar item':'Novo item'}</h3>
-   ${term?`<label>Ambiente no mapa<select id="fM"><option value="">Nenhum (geral / equipe)</option>${AMBIENTES[term].ambientes.map(a=>`<option value="${a[0]}" ${a[0]===mk?'selected':''}>${esc(nomeAmb(term,a[0]))}</option>`).join('')}</select></label>`:''}
+   ${term?`<label>Ambiente no mapa<select id="fM"><option value="">Nenhum (geral / equipe)</option>${AMBIENTES[term].ambientes.filter(a=>a[2]!=='terceiro'||a[0]===mk).map(a=>`<option value="${a[0]}" ${a[0]===mk?'selected':''}>${esc(nomeAmb(term,a[0]))}</option>`).join('')}</select></label>`:''}
    <label>Ponto de referência / posição *<input id="fP" list="dlP" value="${esc(item?.ponto||ctx.pontoSugerido||'')}" placeholder="Ex.: Catraca, Plataforma A"></label><datalist id="dlP">${pontos.map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
    <label>Tipo do item *<input id="fT" list="dlT" value="${esc(item?.tipo||'')}" placeholder="Ex.: Extintor"></label><datalist id="dlT">${tipos.map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
    <label>Categoria *<select id="fC"><option value="">Selecione…</option>${cats.map(c=>`<option ${item?.categoria===c?'selected':''}>${esc(c)}</option>`).join('')}<option value="__nova">＋ Nova categoria…</option></select></label>
