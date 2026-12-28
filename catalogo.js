@@ -116,8 +116,14 @@ const REGRAS_MAPA=[
  ['faixa',/calçada/i,['Passeios e rampas de acesso'],[]],
  ['faixa',null,['Sinalização horizontal e tátil direcional'],[]],
  ['verde',null,['Jardinagem'],[]],
- ['corredor',/hall|saguão|calçada/i,['Piso','Iluminação','Lixeiras','Bancos e assentos','Sinalização horizontal e tátil direcional'],[]],
- ['corredor',null,['Piso','Iluminação','Lixeiras','Sinalização horizontal e tátil direcional'],[]],
+ // Corredores e halls: o que se avalia em cada tipo de circulação
+ ['corredor',/calçada/i,['Passeios e rampas de acesso','Sinalização horizontal e tátil direcional','Iluminação','Lixeiras','Bancos e assentos','Vigas / pilastras / teto'],[]],
+ ['corredor',/saguão/i,['Piso','Sinalização horizontal e tátil direcional','Iluminação','Lixeiras','Bancos e assentos','Vigas / pilastras / teto','Paredes','Extintor'],[]],
+ ['corredor',/^hall 1/i,['Piso','Sinalização horizontal e tátil direcional','Iluminação','Lixeiras','Bancos e assentos','Monitores','Vigas / pilastras / teto','Paredes','Extintor'],[]],
+ ['corredor',/^hall 2/i,['Piso','Sinalização horizontal e tátil direcional','Iluminação','Lixeiras','Bancos e assentos','Monitores','Vigas / pilastras / teto','Paredes','Extintor'],[]],
+ ['corredor',/^hall 3/i,['Piso','Sinalização horizontal e tátil direcional','Iluminação','Lixeiras','Bancos e assentos','Espelhos / janelas','Vigas / pilastras / teto','Paredes','Extintor'],[]],
+ ['corredor',/hall/i,['Piso','Sinalização horizontal e tátil direcional','Iluminação','Lixeiras','Bancos e assentos','Vigas / pilastras / teto','Paredes','Extintor'],[]],
+ ['corredor',null,['Piso','Sinalização horizontal e tátil direcional','Iluminação','Lixeiras','Vigas / pilastras / teto','Paredes','Extintor'],[]],
  ['servico',/bicicl/i,['Bicicletário ou paraciclo'],[]],
  ['servico',/prédio|administra/i,PREDIO,[...SERVICOS,'Bebedouros','Máquina de venda de bilhetes','Totem de informação e reclamações','Guichês','Catracas e acesso de cadeirante']],
 ];
